@@ -6,7 +6,7 @@
 
 import { http, HttpResponse, type HttpResponseResolver } from 'msw'
 import { compare } from '../src/lib/semver'
-import { db, effective, newestFirst, type MChannel, type MInstall, type MProduct, type MRelease } from './db'
+import { db, effective, newestFirst, type MChannel, type MInstall, type MProduct, type MRelease, type MUpload } from './db'
 
 const A = '*/api/v1'
 type Role = 'viewer' | 'publisher' | 'admin'
@@ -161,16 +161,25 @@ function putOn(p: MProduct, c: MChannel, version: string, pct: number, action: s
   return null
 }
 
-async function upload(p: MProduct, r: MRelease, name: string, body: ArrayBuffer, h: Headers, type: string) {
+/** The name, platform, role and draft checks shared by the single PUT and chunked uploads. */
+function checkArtifact(p: MProduct, r: MRelease, name: string, platform: string, role: string) {
   if (r.state !== 'draft') return err(409, 'not_draft', 'Files can only change while the release is a draft.')
-  if (body.byteLength > 64 * 1024 * 1024) return err(413, 'too_large', 'The file is larger than 64 MiB.')
-  const platform = h.get('X-Hangar-Platform') || 'any'
-  const role = (h.get('X-Hangar-Role') || 'installable') as 'installable' | 'extra'
   if (!p.platforms.some((x) => x.slug === platform))
     return err(400, 'unknown_platform', `${p.slug} has no platform ${platform}. Add it in Settings first.`)
   if (role !== 'installable' && role !== 'extra') return err(400, 'bad_role', 'X-Hangar-Role is installable or extra.')
   if (role === 'installable' && r.artifacts.some((a) => a.role === 'installable' && a.platform === platform && a.name !== name))
     return err(409, 'installable_exists', `${platform} already has an installable file in ${r.version}.`)
+  return null
+}
+
+async function upload(p: MProduct, r: MRelease, name: string, body: ArrayBuffer, h: Headers, type: string) {
+  if (r.state !== 'draft') return err(409, 'not_draft', 'Files can only change while the release is a draft.')
+  const single = Math.min(db.current.limits.max_upload, db.current.limits.single_put_max)
+  if (body.byteLength > single) return err(413, 'use_chunked_upload', `Files over ${single} bytes go up in parts (§8.1).`)
+  const platform = h.get('X-Hangar-Platform') || 'any'
+  const role = (h.get('X-Hangar-Role') || 'installable') as 'installable' | 'extra'
+  const bad = checkArtifact(p, r, name, platform, role)
+  if (bad) return bad
   const sha = await sha256Hex(body)
   const declared = h.get('X-Hangar-SHA256')
   if (declared && declared.toLowerCase() !== sha)
@@ -185,10 +194,143 @@ function validRequires(v: unknown): v is Record<string, string> {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string')
 }
 
+const outUpload = (u: MUpload) => ({
+  id: u.id,
+  name: u.name,
+  platform: u.platform,
+  role: u.role,
+  size: u.size,
+  sha256: u.sha256,
+  content_type: u.content_type,
+  part_size: db.current.limits.part_size_max,
+  part_size_min: db.current.limits.part_size_min,
+  part_size_max: db.current.limits.part_size_max,
+  received_bytes: u.received,
+  next_part: u.next,
+  expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+})
+
+function findUpload(params: Record<string, unknown>) {
+  const u = db.current.uploads[String(params.id)]
+  return u && u.product === params.p && u.version === params.v ? u : null
+}
+
+/** §8.1 chunked uploads. */
+const uploadHandlers = [
+  http.post(
+    `${A}/products/:p/releases/:v/uploads`,
+    guard('publisher', async ({ params, request }) => {
+      const p = product(params.p)
+      const r = p && release(p, params.v)
+      if (!p || !r) return err(404, 'not_found', 'No such release.')
+      const b = (await request.json()) as { name?: string; platform?: string; role?: string; size?: number; sha256?: string; content_type?: string }
+      const name = String(b.name ?? '')
+      const platform = b.platform || 'any'
+      const role = b.role || 'installable'
+      const bad = checkArtifact(p, r, name, platform, role)
+      if (bad) return bad
+      if (!b.size || b.size < 1) return err(400, 'bad_size', 'size is at least 1 byte.')
+      if (b.size > db.current.limits.max_upload) return err(413, 'too_large', 'The file is larger than the server allows.')
+      const u: MUpload = {
+        id: `up${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+        product: p.slug,
+        version: r.version,
+        name,
+        platform,
+        role: role as MUpload['role'],
+        size: b.size,
+        sha256: b.sha256 ?? null,
+        content_type: b.content_type || 'application/octet-stream',
+        parts: [],
+        received: 0,
+        next: 1,
+      }
+      db.current.uploads[u.id] = u
+      return HttpResponse.json(outUpload(u), { status: 201 })
+    }),
+  ),
+  http.get(
+    `${A}/products/:p/releases/:v/uploads/:id`,
+    guard('publisher', ({ params }) => {
+      const u = findUpload(params)
+      return u ? HttpResponse.json(outUpload(u)) : err(404, 'not_found', 'No such upload; it may have expired.')
+    }),
+  ),
+  http.put(
+    `${A}/products/:p/releases/:v/uploads/:id/parts/:n`,
+    guard('publisher', async ({ params, request }) => {
+      const u = findUpload(params)
+      if (!u) return err(404, 'not_found', 'No such upload; it may have expired.')
+      const n = Number(params.n)
+      const pos = { received_bytes: u.received, next_part: u.next }
+      if (n < u.next) return HttpResponse.json({ error: 'part_received', message: `Part ${n} is already in.`, ...pos }, { status: 409 })
+      if (n > u.next) return HttpResponse.json({ error: 'part_out_of_order', message: `Expected part ${u.next}.`, ...pos }, { status: 409 })
+      const body = new Uint8Array(await request.arrayBuffer())
+      const { part_size_min: min, part_size_max: max } = db.current.limits
+      const last = u.received + body.byteLength === u.size
+      if (body.byteLength > max || u.received + body.byteLength > u.size || (!last && body.byteLength < min))
+        return err(400, 'bad_part_size', `Parts are ${min} to ${max} bytes; only the last may be smaller.`)
+      const declared = request.headers.get('X-Hangar-Part-SHA256')
+      if (declared && declared.toLowerCase() !== (await sha256Hex(body.buffer as ArrayBuffer)))
+        return err(422, 'part_checksum_mismatch', `Part ${n} did not match its X-Hangar-Part-SHA256.`)
+      u.parts.push(body)
+      u.received += body.byteLength
+      u.next += 1
+      return HttpResponse.json({ received_bytes: u.received, next_part: u.next, complete: u.received === u.size })
+    }),
+  ),
+  http.post(
+    `${A}/products/:p/releases/:v/uploads/:id/complete`,
+    guard('publisher', async ({ params }) => {
+      const u = findUpload(params)
+      if (!u) return err(404, 'not_found', 'No such upload; it may have expired.')
+      const p = product(params.p)
+      const r = p && release(p, params.v)
+      if (!p || !r) return err(404, 'not_found', 'No such release.')
+      if (u.received !== u.size) return err(409, 'incomplete', `${u.received} of ${u.size} bytes are in.`)
+      const all = new Uint8Array(u.size)
+      let o = 0
+      for (const part of u.parts) {
+        all.set(part, o)
+        o += part.byteLength
+      }
+      const sha = await sha256Hex(all.buffer as ArrayBuffer)
+      if (u.sha256 && u.sha256.toLowerCase() !== sha) {
+        delete db.current.uploads[u.id]
+        return err(422, 'checksum_mismatch', `The declared SHA-256 was ${u.sha256} but the parts hash to ${sha}.`)
+      }
+      const bad = checkArtifact(p, r, u.name, u.platform, u.role)
+      if (bad) return bad
+      const a = { name: u.name, platform: u.platform, role: u.role, size: u.size, sha256: sha, content_type: u.content_type }
+      const replaced = r.artifacts.some((x) => x.name === u.name)
+      r.artifacts = [...r.artifacts.filter((x) => x.name !== u.name), a]
+      delete db.current.uploads[u.id]
+      audit('artifact.upload', `${p.slug}@${r.version}/${u.name}`, undefined, { sha256: sha, size: a.size, platform: u.platform, role: u.role, chunked: true })
+      return HttpResponse.json(a, { status: replaced ? 200 : 201 })
+    }),
+  ),
+  http.delete(
+    `${A}/products/:p/releases/:v/uploads/:id`,
+    guard('publisher', ({ params }) => {
+      const u = findUpload(params)
+      if (u) delete db.current.uploads[u.id]
+      return noContent()
+    }),
+  ),
+]
+
 export const handlers = [
   http.get(`${A}/info`, () =>
-    HttpResponse.json({ name: 'hangar', version: 'mock', auth: 'oidc', provider_name: db.current.provider, login_url: '/auth/login' }),
+    HttpResponse.json({
+      name: 'hangar',
+      version: 'mock',
+      auth: 'oidc',
+      provider_name: db.current.provider,
+      login_url: '/auth/login',
+      ...db.current.limits,
+    }),
   ),
+  ...uploadHandlers,
   http.get(`${A}/me`, () => (db.current.signedIn ? HttpResponse.json(db.current.me) : unauth())),
   http.post('*/auth/logout', () => {
     db.current.signedIn = false

@@ -4,7 +4,7 @@
 //   go run ./cmd/hangar serve --config <a config with auth.dev_user and web.dir: ui/dist>
 //   node scripts/e2e-real.mjs [http://127.0.0.1:8080]
 // Walks: sign in, create a product and a platform, create a release with requires,
-// upload a file, publish onto beta, promote to stable at 10 %, fake an install check-in,
+// upload a file and a 200 MB one in parts, publish onto beta, promote to stable at 10 %, fake an install check-in,
 // move it to a channel in bulk, roll a second release over beta's base, then yank that
 // base (409 rollout_needs_base, then promote_rolling). Fails on any console error or 5xx.
 import { chromium } from 'playwright'
@@ -79,6 +79,24 @@ try {
     await page.getByTestId('platform-linux-amd64').waitFor()
   }
   await upload('1.0.0', 3 * 1024 * 1024 + 17)
+
+  step('200 MB extra file, over single_put_max, in parts (chunked upload)')
+  {
+    const f = join(dir, 'app-linux-amd64-1.0.0-debug-symbols.bin')
+    const big = Buffer.alloc(200 * 1000 * 1000)
+    for (let i = 0; i < big.length; i += 4096) big[i] = i & 0xff
+    await writeFile(f, big)
+    await page.getByTestId('file-input').setInputFiles(f)
+    const item = page.getByTestId('upload-item').filter({ hasText: 'debug-symbols' })
+    await item.getByRole('button', { name: 'Extra', exact: true }).click()
+    await page.getByRole('button', { name: 'Upload file', exact: true }).click()
+    await item.getByText('in parts').waitFor({ timeout: 60000 })
+    await item.getByText('Uploaded', { exact: true }).waitFor({ timeout: 180000 }).catch(async (e) => {
+      console.error('upload state:', (await item.innerText()).replace(/\n/g, ' | '))
+      throw e
+    })
+    await page.getByText('app-linux-amd64-1.0.0-debug-symbols.bin').first().waitFor()
+  }
 
   step('publish onto beta')
   await page.getByRole('button', { name: 'Publish…' }).click()

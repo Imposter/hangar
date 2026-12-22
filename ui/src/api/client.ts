@@ -141,11 +141,21 @@ export const api = {
   },
 
   /** Public server info (no auth): the sign-in provider's display name and limits. */
-  async info(): Promise<{ provider_name: string | null; max_upload: number | null }> {
+  async info(): Promise<{
+    provider_name: string | null
+    max_upload: number | null
+    single_put_max: number | null
+    part_size_min: number | null
+    part_size_max: number | null
+  }> {
     const j = (await request('GET', `${API}/info`)) as Record<string, unknown>
+    const num = (k: string) => (typeof j?.[k] === 'number' && (j[k] as number) > 0 ? (j[k] as number) : null)
     return {
       provider_name: typeof j?.provider_name === 'string' && j.provider_name ? j.provider_name : null,
-      max_upload: typeof j?.max_upload === 'number' ? j.max_upload : null,
+      max_upload: num('max_upload'),
+      single_put_max: num('single_put_max'),
+      part_size_min: num('part_size_min'),
+      part_size_max: num('part_size_max'),
     }
   },
   product: async (slug: string): Promise<Product> => N.product(await request('GET', p(slug))),

@@ -112,6 +112,25 @@ export interface MockDb {
   products: MProduct[]
   audit: MAudit[]
   now: number
+  /** GET /api/v1/info upload limits (§8.1). Tests shrink them to exercise chunking. */
+  limits: { max_upload: number; single_put_max: number; part_size_min: number; part_size_max: number }
+  /** Chunked uploads in progress, by id. */
+  uploads: Record<string, MUpload>
+}
+
+export interface MUpload {
+  id: string
+  product: string
+  version: string
+  name: string
+  platform: string
+  role: 'installable' | 'extra'
+  size: number
+  sha256: string | null
+  content_type: string
+  parts: Uint8Array[]
+  received: number
+  next: number
 }
 
 const H = 3600_000
@@ -374,6 +393,8 @@ export function seed(now = Date.now()): MockDb {
         installs: [],
       },
     ],
+    limits: { max_upload: 2 * 1024 ** 3, single_put_max: 64 * 1024 ** 2, part_size_min: 1024 ** 2, part_size_max: 32 * 1024 ** 2 },
+    uploads: {},
     audit: [
       { id: 'a5', at: t(1 * D), actor: people.ci, action: 'channel.set_release', target: 'acme-thermostat/beta', before: { version: '0.2.0' }, after: { version: '0.3.0-beta.2', rollout_percent: 25 } },
       { id: 'a4', at: t(1 * D + 60_000), actor: people.ci, action: 'release.publish', target: 'acme-thermostat@0.3.0-beta.2', before: { state: 'draft' }, after: { state: 'published' } },

@@ -72,3 +72,22 @@ so these are requests to pin down, not blockers.
   Gatehouse's: an `aria-live` region, at most three, six seconds each, paused on hover.
 - **Selects are native** (shadcn's `native-select`): keyboard, screen-reader and mobile
   pickers behave as the platform does, and tests drive them with `selectOptions`.
+
+## Chunked uploads (§8.1)
+
+- **When**: a file bigger than `min(max_upload, single_put_max)` from `/api/v1/info` goes
+  up in parts. If the limits weren't loaded yet and the single PUT answers 413
+  `use_chunked_upload`, the same file switches to parts.
+- **Part size**: the first part is 8 MiB, then each is sized from the smoothed throughput
+  to take about 20 s (Traefik reads a body for 60 s, Cloudflare about 100 s), within
+  `part_size_min`..`part_size_max`. A part that fails like a timeout (network error, XHR
+  timeout at 55 s, 408, 504, 524) is retried at half the size. Retries back off
+  exponentially (1 s, 2 s, 4 s …, with jitter) and give up after six attempts.
+- **Hashes**: the whole file is hashed first in the worker and declared at creation; each
+  part's SHA-256 is sent as `X-Hangar-Part-SHA256`, so a corrupted part is resent alone.
+- **Resume**: the upload ID is kept in sessionStorage per product, version and file name.
+  After a reload the editor lists the upload as interrupted and asks for the same file;
+  the name and size must match, then it carries on from the server's `next_part`. An
+  upload the server no longer knows (404) starts over.
+- **Pause / Cancel**: pause aborts the part in flight (the server doesn't count a cut-short
+  part); resume asks the server where it is. Cancel sends `DELETE .../uploads/{id}`.
