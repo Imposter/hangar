@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
+import './styleNonce'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App, makeQueryClient } from './App'
-import './styles/tokens.css'
-import './styles/app.css'
+import '@fontsource-variable/inter/wght.css'
+import './styles/index.css'
 
 async function start() {
   // `npm run dev:mock` (Vite mode "mock") serves the API from an in-browser mock built

@@ -6,14 +6,19 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowRightLeft, MonitorSmartphone, Pin, Search, Tag, X, Undo2 } from 'lucide-react'
 import { api } from '../api/client'
 import { useChannels, useInstalls, useInvalidateProduct, usePlatforms, useReleases } from '../api/queries'
 import type { BulkSet, Install, InstallFilters, InstallResult } from '../api/types'
 import { useMe } from '../auth/session'
 import { can } from '../auth/roles'
 import { Dialog } from '../components/Dialog'
-import { Empty, ErrorAlert, ErrorState, LoadingRows } from '../components/States'
-import { IconBox } from '../components/Icons'
+import { ErrorAlert, ErrorState, LoadingRows } from '../components/States'
+import { DataTable, Row, Td, Th } from '../components/DataTable'
+import { Badge, Button, EmptyState, Field, Hint, Mono, Muted, PageHeader, Panel, controlClass } from '../components/kit'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useToast } from '../components/Toasts'
 import { dateTime, relative } from '../lib/format'
 import { compare } from '../lib/semver'
@@ -21,10 +26,10 @@ import { compare } from '../lib/semver'
 const FILTER_KEYS = ['q', 'channel', 'version', 'platform', 'tag', 'seen_within'] as const
 
 export function ResultBadge({ result }: { result: InstallResult }) {
-  if (result === 'none') return <span className="muted">—</span>
-  const tone = result === 'ok' ? 'badge-success' : result === 'failed' ? 'badge-danger' : 'badge-warning'
+  if (result === 'none') return <Muted>—</Muted>
+  const tone = result === 'ok' ? 'success' : result === 'failed' ? 'danger' : 'warning'
   const label = result === 'ok' ? 'OK' : result === 'failed' ? 'Failed' : 'Rolled back'
-  return <span className={`badge ${tone}`}>{label}</span>
+  return <Badge tone={tone}>{label}</Badge>
 }
 
 /**
@@ -42,17 +47,20 @@ export function updatePending(i: Install): boolean {
 
 export function ChannelCell({ i }: { i: Install }) {
   return (
-    <span className="chips">
-      <span className="badge badge-primary">{i.effective_channel ?? '—'}</span>
+    <span className="inline-flex flex-wrap gap-1">
+      <Badge tone="primary">{i.effective_channel ?? '—'}</Badge>
       {i.assigned_channel && (
-        <span className="badge badge-info" title={`Assigned by an admin; it asked for ${i.requested_channel ?? 'nothing'}`}>
+        <Badge tone="info" title={`Assigned by an admin; it asked for ${i.requested_channel ?? 'nothing'}`}>
           override
-        </span>
+        </Badge>
       )}
       {i.pinned_version && (
-        <span className={`badge ${i.pin_invalid ? 'badge-danger' : 'badge-warning'}`} title={i.pin_invalid ? 'The pinned release is not published or was yanked' : `Held at ${i.pinned_version}`}>
+        <Badge
+          tone={i.pin_invalid ? 'danger' : 'warning'}
+          title={i.pin_invalid ? 'The pinned release is not published or was yanked' : `Held at ${i.pinned_version}`}
+        >
           {i.pin_invalid ? 'pin invalid' : `pinned ${i.pinned_version}`}
-        </span>
+        </Badge>
       )}
     </span>
   )
@@ -99,180 +107,178 @@ export function Installs() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="crumbs">
-            <Link to="/">Products</Link>
-            <span>/</span>
-            <Link to={base}>{product}</Link>
-            <span>/</span>
-          </div>
-          <h1>Installs</h1>
-          <p className="muted">Running copies that check for updates with an install ID.</p>
+      <PageHeader title="Installs" subtitle="Running copies that check for updates with an install ID." />
+
+      <div className="flex flex-wrap items-center gap-2.5" role="search">
+        <div className="relative flex-[1_0_100%] md:flex-[0_1_16rem]">
+          <label className="sr-only" htmlFor="f-q">
+            Search
+          </label>
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            id="f-q"
+            className={`${controlClass} ps-9`}
+            type="search"
+            placeholder="Search name or ID"
+            defaultValue={filters.q ?? ''}
+            onChange={(e) => setFilter('q', e.target.value.trim())}
+          />
         </div>
+        <FilterSelect id="f-channel" label="Channel" value={filters.channel} onChange={(v) => setFilter('channel', v)}
+          options={(channels.data ?? []).map((c) => [c.slug, c.name || c.slug])} all="All channels" />
+        <FilterSelect id="f-platform" label="Platform" value={filters.platform} onChange={(v) => setFilter('platform', v)}
+          options={(platforms.data ?? []).map((p) => [p.slug, p.slug])} all="All platforms" />
+        <FilterSelect id="f-version" label="Version" value={filters.version} onChange={(v) => setFilter('version', v)}
+          options={[...new Set([...(filters.version ? [filters.version] : []), ...versions])].map((v) => [v, v])} all="All versions" />
+        <FilterSelect id="f-tag" label="Tag" value={filters.tag} onChange={(v) => setFilter('tag', v)}
+          options={[...new Set([...(filters.tag ? [filters.tag] : []), ...allTags])].map((t) => [t, t])} all="All tags" />
+        <FilterSelect id="f-seen" label="Seen" value={filters.seen_within} onChange={(v) => setFilter('seen_within', v)}
+          options={[['1h', 'Seen in 1 h'], ['24h', 'Seen in 24 h'], ['7d', 'Seen in 7 days'], ['30d', 'Seen in 30 days']]} all="Any time" />
+        {active && (
+          <Button small variant="ghost" icon={X} onClick={() => setParams({}, { replace: true })}>
+            Clear filters
+          </Button>
+        )}
+        <span className="min-w-0 flex-1" />
+        <span className="text-[0.8125rem] whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
+          {q.data && `${list.length} ${list.length === 1 ? 'install' : 'installs'}${q.hasNextPage ? ' loaded' : ''}`}
+        </span>
       </div>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div className="toolbar grow" role="search">
-            <label className="sr-only" htmlFor="f-q">
-              Search
-            </label>
-            <input
-              id="f-q"
-              className="input"
-              type="search"
-              placeholder="Search name or ID"
-              defaultValue={filters.q ?? ''}
-              onChange={(e) => setFilter('q', e.target.value.trim())}
-            />
-            <FilterSelect id="f-channel" label="Channel" value={filters.channel} onChange={(v) => setFilter('channel', v)}
-              options={(channels.data ?? []).map((c) => [c.slug, c.name || c.slug])} all="All channels" />
-            <FilterSelect id="f-platform" label="Platform" value={filters.platform} onChange={(v) => setFilter('platform', v)}
-              options={(platforms.data ?? []).map((p) => [p.slug, p.slug])} all="All platforms" />
-            <FilterSelect id="f-version" label="Version" value={filters.version} onChange={(v) => setFilter('version', v)}
-              options={[...new Set([...(filters.version ? [filters.version] : []), ...versions])].map((v) => [v, v])} all="All versions" />
-            <FilterSelect id="f-tag" label="Tag" value={filters.tag} onChange={(v) => setFilter('tag', v)}
-              options={[...new Set([...(filters.tag ? [filters.tag] : []), ...allTags])].map((t) => [t, t])} all="All tags" />
-            <FilterSelect id="f-seen" label="Seen" value={filters.seen_within} onChange={(v) => setFilter('seen_within', v)}
-              options={[['1h', 'Seen in 1 h'], ['24h', 'Seen in 24 h'], ['7d', 'Seen in 7 days'], ['30d', 'Seen in 30 days']]} all="Any time" />
-            {active && (
-              <button className="btn btn-ghost btn-sm" onClick={() => setParams({}, { replace: true })}>
-                Clear filters
-              </button>
-            )}
-          </div>
+      {publisher && selected.size > 0 && (
+        <div
+          className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-bg-accent px-4 py-2.5 shadow-card"
+          role="toolbar"
+          aria-label="Bulk actions"
+        >
+          <strong className="min-w-0 flex-1 font-semibold text-primary tabular-nums">{selected.size} selected</strong>
+          <Button small icon={ArrowRightLeft} onClick={() => setBulk('channel')}>
+            Move to channel…
+          </Button>
+          <Button small icon={Pin} onClick={() => setBulk('pin')}>
+            Pin to version…
+          </Button>
+          <Button small icon={Undo2} onClick={() => setBulk('clear')}>
+            Clear override
+          </Button>
+          <Button small icon={Tag} onClick={() => setBulk('tag')}>
+            Tag…
+          </Button>
+          <Button small variant="ghost" onClick={() => setSelected(new Set())}>
+            Deselect
+          </Button>
         </div>
+      )}
 
+      <Panel flush label="Installs">
         {q.isPending ? (
           <LoadingRows cols={6} rows={6} />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
         ) : list.length === 0 ? (
           active ? (
-            <Empty title="No matching installs">Try different filters.</Empty>
+            <EmptyState icon={Search} dashed={false} title="No matching installs">
+              Try different filters.
+            </EmptyState>
           ) : (
-            <Empty icon={<IconBox />} title="No installs yet">
-              An install appears here the first time it asks for{' '}
-              <code>/v1/{product}/installs/&lt;id&gt;/manifest.json</code>.
-            </Empty>
+            <EmptyState icon={MonitorSmartphone} dashed={false} title="No installs yet">
+              An install appears here the first time it asks for <code className="font-mono">/v1/{product}/installs/&lt;id&gt;/manifest.json</code>.
+            </EmptyState>
           )
         ) : (
-          <div className="table-wrap">
-            <table className="table stackable">
-              <thead>
-                <tr>
+          <DataTable
+            caption="Installs"
+            head={
+              <>
+                {publisher && (
+                  <Th className="w-11 pe-0">
+                    <Checkbox
+                      aria-label="Select all"
+                      checked={allSelected ? true : selected.size > 0 ? 'indeterminate' : false}
+                      onCheckedChange={() => setSelected(allSelected ? new Set() : new Set(list.map((i) => i.install_id)))}
+                      className="bg-input-background"
+                    />
+                  </Th>
+                )}
+                <Th>Install</Th>
+                <Th>Platform</Th>
+                <Th>Channel</Th>
+                <Th>Version</Th>
+                <Th>Last seen</Th>
+                <Th>Last result</Th>
+                <Th>Tags</Th>
+              </>
+            }
+          >
+            {list.map((i) => {
+              const href = `${base}/installs/${encodeURIComponent(i.install_id)}`
+              const sel = selected.has(i.install_id)
+              return (
+                <Row key={i.install_id} selected={sel} className="cursor-pointer" onClick={() => nav(href)} data-testid="install-row">
                   {publisher && (
-                    <th className="check-cell">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all"
-                        checked={allSelected}
-                        onChange={() => setSelected(allSelected ? new Set() : new Set(list.map((i) => i.install_id)))}
+                    <Td className="w-11 pe-0 max-md:justify-start" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        aria-label={`Select ${i.name || i.install_id}`}
+                        checked={sel}
+                        onCheckedChange={() => toggle(i.install_id)}
+                        className="bg-input-background"
                       />
-                    </th>
+                    </Td>
                   )}
-                  <th>Install</th>
-                  <th>Platform</th>
-                  <th>Channel</th>
-                  <th>Version</th>
-                  <th>Last seen</th>
-                  <th>Last result</th>
-                  <th>Tags</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((i) => {
-                  const href = `${base}/installs/${encodeURIComponent(i.install_id)}`
-                  return (
-                    <tr key={i.install_id} className="clickable" onClick={() => nav(href)} data-testid="install-row">
-                      {publisher && (
-                        <td className="check-cell" data-label="Select" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${i.name || i.install_id}`}
-                            checked={selected.has(i.install_id)}
-                            onChange={() => toggle(i.install_id)}
-                          />
-                        </td>
+                  <Td className="max-md:flex-col max-md:items-start max-md:gap-0">
+                    <Link className="font-semibold" to={href} onClick={(e) => e.stopPropagation()}>
+                      {i.name || <span className="font-mono">{i.install_id}</span>}
+                    </Link>
+                    {i.name && <div className="font-mono text-xs text-muted-foreground">{i.install_id}</div>}
+                  </Td>
+                  <Td label="Platform">
+                    <Mono className="text-muted-foreground">{i.platform ?? '—'}</Mono>
+                  </Td>
+                  <Td label="Channel">
+                    <ChannelCell i={i} />
+                  </Td>
+                  <Td label="Version">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <Mono>{i.version ?? '—'}</Mono>
+                      {updatePending(i) && (
+                        <Badge tone="warning" title={`Should run ${i.effective_version}`}>
+                          update pending
+                        </Badge>
                       )}
-                      <td className="primary-cell" data-label="Install">
-                        <Link to={href} onClick={(e) => e.stopPropagation()}>
-                          {i.name || <span className="mono">{i.install_id}</span>}
-                        </Link>
-                        {i.name && <div className="mono small muted">{i.install_id}</div>}
-                      </td>
-                      <td data-label="Platform" className="mono small">
-                        {i.platform ?? '—'}
-                      </td>
-                      <td data-label="Channel">
-                        <ChannelCell i={i} />
-                      </td>
-                      <td data-label="Version">
-                        <span className="chips">
-                          <code>{i.version ?? '—'}</code>
-                          {updatePending(i) && (
-                            <span className="badge badge-warning" title={`Should run ${i.effective_version}`}>
-                              update pending
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td data-label="Last seen" className="nowrap" title={dateTime(i.last_seen)}>
-                        {relative(i.last_seen)}
-                      </td>
-                      <td data-label="Last result">
-                        <ResultBadge result={i.last_result} />
-                      </td>
-                      <td data-label="Tags">
-                        {i.tags.length ? (
-                          <span className="chips">
-                            {i.tags.map((t) => (
-                              <span className="badge" key={t}>
-                                {t}
-                              </span>
-                            ))}
-                          </span>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                    </span>
+                  </Td>
+                  <Td label="Last seen" className="text-muted-foreground" title={dateTime(i.last_seen)}>
+                    {relative(i.last_seen)}
+                  </Td>
+                  <Td label="Last result">
+                    <ResultBadge result={i.last_result} />
+                  </Td>
+                  <Td label="Tags">
+                    {i.tags.length ? (
+                      <span className="inline-flex flex-wrap gap-1">
+                        {i.tags.map((t) => (
+                          <Badge tone="neutral" key={t}>
+                            {t}
+                          </Badge>
+                        ))}
+                      </span>
+                    ) : (
+                      <Muted>—</Muted>
+                    )}
+                  </Td>
+                </Row>
+              )
+            })}
+          </DataTable>
         )}
         {q.hasNextPage && (
-          <div className="panel-body" style={{ textAlign: 'center' }}>
-            <button className="btn" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>
-              {q.isFetchingNextPage ? 'Loading…' : 'Load more'}
-            </button>
+          <div className="flex justify-center border-t border-border-subtle p-3">
+            <Button small onClick={() => void q.fetchNextPage()} busy={q.isFetchingNextPage}>
+              Load more
+            </Button>
           </div>
         )}
-      </section>
-
-      {publisher && selected.size > 0 && (
-        <div className="bulkbar" role="toolbar" aria-label="Bulk actions">
-          <strong className="grow">{selected.size} selected</strong>
-          <button className="btn btn-sm" onClick={() => setBulk('channel')}>
-            Move to channel…
-          </button>
-          <button className="btn btn-sm" onClick={() => setBulk('pin')}>
-            Pin to version…
-          </button>
-          <button className="btn btn-sm" onClick={() => setBulk('clear')}>
-            Clear override
-          </button>
-          <button className="btn btn-sm" onClick={() => setBulk('tag')}>
-            Tag…
-          </button>
-          <button className="btn btn-sm" onClick={() => setSelected(new Set())}>
-            Deselect
-          </button>
-        </div>
-      )}
+      </Panel>
 
       {bulk && (
         <BulkDialog
@@ -312,14 +318,14 @@ function FilterSelect({
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{all}</option>
+      <NativeSelect id={id} className={controlClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <NativeSelectOption value="">{all}</NativeSelectOption>
         {options.map(([v, l]) => (
-          <option key={v} value={v}>
+          <NativeSelectOption key={v} value={v}>
             {l}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </>
   )
 }
@@ -396,66 +402,66 @@ function BulkDialog({
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={m.isPending}>
+          <Button onClick={onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button className="btn btn-primary" onClick={() => m.mutate()} disabled={!valid || m.isPending}>
-            {m.isPending ? 'Saving…' : action === 'clear' ? 'Clear override' : 'Apply'}
-          </button>
+          </Button>
+          <Button variant="primary" onClick={() => m.mutate()} disabled={!valid} busy={m.isPending}>
+            {action === 'clear' ? 'Clear override' : 'Apply'}
+          </Button>
         </>
       }
     >
       {action === 'channel' && (
-        <div className="field">
-          <label htmlFor="b-channel">Channel</label>
-          <select id="b-channel" className="select" value={channel} onChange={(e) => setChannel(e.target.value)}>
+        <Field label="Channel" htmlFor="b-channel">
+          <NativeSelect id="b-channel" className={controlClass} value={channel} onChange={(e) => setChannel(e.target.value)}>
             {channels.map((c) => (
-              <option key={c} value={c}>
+              <NativeSelectOption key={c} value={c}>
                 {c}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </div>
+          </NativeSelect>
+        </Field>
       )}
       {action === 'pin' && (
-        <div className="field">
-          <label htmlFor="b-version">Version</label>
-          <select id="b-version" className="select" value={version} onChange={(e) => setVersion(e.target.value)}>
-            <option value="">{releases.isPending ? 'Loading…' : 'Choose a release'}</option>
+        <Field label="Version" htmlFor="b-version" hint="Installs on a newer version will be offered this one as an intentional downgrade.">
+          <NativeSelect id="b-version" className={controlClass} value={version} onChange={(e) => setVersion(e.target.value)}>
+            <NativeSelectOption value="">{releases.isPending ? 'Loading…' : 'Choose a release'}</NativeSelectOption>
             {published.map((r) => (
-              <option key={r.version} value={r.version}>
+              <NativeSelectOption key={r.version} value={r.version}>
                 {r.version}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-          <span className="hint">Installs on a newer version will be offered this one as an intentional downgrade.</span>
-        </div>
+          </NativeSelect>
+        </Field>
       )}
       {action === 'tag' && (
         <>
-          <div className="field">
-            <label htmlFor="b-add">Add tags</label>
-            <input id="b-add" className="input" placeholder="lab, early-access" value={addTags} onChange={(e) => setAddTags(e.target.value)} />
-          </div>
+          <Field label="Add tags" htmlFor="b-add" hint="Separate tags with commas or spaces.">
+            <Input id="b-add" className={controlClass} placeholder="lab, early-access" value={addTags} onChange={(e) => setAddTags(e.target.value)} />
+          </Field>
           {tags.length > 0 && (
-            <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend className="label">Remove tags</legend>
-              <div className="row">
+            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-sm font-semibold">Remove tags</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
                 {tags.map((t) => (
-                  <label key={t} className="check">
-                    <input
-                      type="checkbox"
+                  <span key={t} className="flex items-center gap-2">
+                    <Checkbox
+                      id={`rm-${t}`}
                       checked={removeTags.includes(t)}
-                      onChange={(e) => setRemoveTags((x) => (e.target.checked ? [...x, t] : x.filter((y) => y !== t)))}
+                      onCheckedChange={(v) => setRemoveTags((x) => (v === true ? [...x, t] : x.filter((y) => y !== t)))}
+                      className="bg-input-background"
                     />
-                    <span>{t}</span>
-                  </label>
+                    <label htmlFor={`rm-${t}`} className="cursor-pointer">
+                      {t}
+                    </label>
+                  </span>
                 ))}
               </div>
             </fieldset>
           )}
         </>
       )}
+      {action === 'clear' && <Hint>Nothing else changes: tags stay, and the installs keep the version they run until their next check.</Hint>}
       <ErrorAlert error={m.error} />
     </Dialog>
   )

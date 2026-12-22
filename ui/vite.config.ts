@@ -2,6 +2,8 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
 /** In mock mode, /auth/login "signs in" by clearing the mock's signed-out cookie. */
@@ -27,11 +29,13 @@ export default defineConfig(({ mode }) => {
     ['/api', '/auth', '/v1', '/healthz', '/readyz'].map((p) => [p, { target, changeOrigin: false }]),
   )
   return {
-    plugins: mode === 'mock' ? [react(), mockLogin()] : [react()],
+    plugins: mode === 'mock' ? [react(), tailwindcss(), mockLogin()] : [react(), tailwindcss()],
+    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     publicDir: mode === 'mock' ? 'mock/public' : false,
     server: { port: 5173, proxy: mode === 'mock' ? undefined : proxy },
     // One ~170 kB (gzip) bundle is fine for an admin UI served from the same binary.
-    build: { outDir: 'dist', emptyOutDir: true, sourcemap: false, chunkSizeWarningLimit: 800 },
+    // No inline scripts or styles are emitted, which the server's CSP requires (as in Gatehouse).
+    build: { outDir: 'dist', emptyOutDir: true, sourcemap: false, chunkSizeWarningLimit: 900, assetsInlineLimit: 0, modulePreload: { polyfill: false } },
     worker: { format: 'es' },
     test: {
       environment: 'jsdom',

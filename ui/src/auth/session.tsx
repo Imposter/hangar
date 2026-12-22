@@ -7,7 +7,9 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { api, ApiError, setCsrfToken } from '../api/client'
 import type { Me } from '../api/types'
-import { ErrorState, Spinner } from '../components/States'
+import { ErrorState } from '../components/States'
+import { AuthCard } from '../components/AuthCard'
+import { Loading } from '../components/kit'
 
 const MeContext = createContext<Me | null>(null)
 
@@ -32,8 +34,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation()
   if (q.isPending) {
     return (
-      <div className="signin">
-        <Spinner label="Loading…" />
+      <div className="flex min-h-svh items-center justify-center bg-background">
+        <Loading />
       </div>
     )
   }
@@ -43,11 +45,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   if (q.error) {
     return (
-      <div className="signin">
-        <div className="signin-card">
-          <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-        </div>
-      </div>
+      <AuthCard>
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+      </AuthCard>
     )
   }
   return <MeContext.Provider value={q.data}>{children}</MeContext.Provider>

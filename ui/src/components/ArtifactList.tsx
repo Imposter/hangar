@@ -6,7 +6,10 @@ import type { Artifact } from '../api/types'
 import { artifactDownloadUrl } from '../api/client'
 import { bytes } from '../lib/format'
 import { CopyButton } from './CopyButton'
-import { IconDownload, IconTrash } from './Icons'
+import { Download, File, Trash2 } from 'lucide-react'
+import { buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
+import { Badge, IconButton, Mono } from './kit'
 
 export function groupByPlatform(artifacts: Artifact[]): [string, Artifact[]][] {
   const m = new Map<string, Artifact[]>()
@@ -30,58 +33,69 @@ export function ArtifactList({
   deleting?: string | null
 }) {
   return (
-    <div aria-label="Artifacts">
+    <div aria-label="Artifacts" className="flex flex-col">
       {groupByPlatform(artifacts).map(([platform, list]) => (
-        <section key={platform} aria-label={`Platform ${platform}`} data-testid={`platform-${platform}`}>
-          <div className="group-head">
-            <span className="mono">{platform}</span>
-            <span>{platform === 'any' || list.some((a) => a.role === 'installable') ? '' : 'no installable file'}</span>
+        <section
+          key={platform}
+          aria-label={`Platform ${platform}`}
+          data-testid={`platform-${platform}`}
+          className="border-t border-border-subtle first:border-t-0"
+        >
+          <div className="flex items-center justify-between gap-2 bg-surface-sunken px-4 py-1.5 text-xs">
+            <Mono className="font-semibold text-soft-foreground">{platform}</Mono>
+            <span className="text-warning-foreground">
+              {platform === 'any' || list.some((a) => a.role === 'installable') ? '' : 'no installable file'}
+            </span>
           </div>
-          <ul className="artifacts">
+          <ul className="m-0 list-none p-0">
             {list.map((a) => {
               const publicHref = artifactDownloadUrl(a.sha256, a.name)
               const href = published ? publicHref : (a.download_url ?? null)
-              const downloadable = !!href
               return (
-                <li key={a.name}>
-                  <div className="artifact-line">
+                <li key={a.name} className="flex flex-col gap-1 border-t border-border-subtle px-4 py-3 first:border-t-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <File className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     {href ? (
-                      <a className="artifact-name" href={href} download>
+                      <a className="min-w-0 font-medium break-all" href={href} download>
                         {a.name}
                       </a>
                     ) : (
-                      <span className="artifact-name">{a.name}</span>
+                      <span className="min-w-0 font-medium break-all">{a.name}</span>
                     )}
-                    <span className={`badge ${a.role === 'installable' ? 'badge-primary' : ''}`}>
-                      {a.role === 'installable' ? 'Installable' : 'Extra'}
+                    <Badge tone={a.role === 'installable' ? 'primary' : 'neutral'}>{a.role === 'installable' ? 'Installable' : 'Extra'}</Badge>
+                    <span className="text-[0.8125rem] text-muted-foreground tabular-nums">{bytes(a.size)}</span>
+                    <span className="flex-1" />
+                    <span className="flex items-center gap-0.5">
+                      {published && (
+                        <CopyButton value={new URL(publicHref, window.location.origin).toString()} label={`Copy download URL of ${a.name}`} />
+                      )}
+                      {href && (
+                        <a
+                          className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-muted-foreground hover:text-foreground')}
+                          href={href}
+                          download
+                          aria-label={`Download ${a.name}`}
+                          title="Download"
+                        >
+                          <Download aria-hidden="true" />
+                        </a>
+                      )}
+                      {onDelete && (
+                        <IconButton
+                          small
+                          icon={Trash2}
+                          label={`Remove ${a.name}`}
+                          className="hover:text-destructive"
+                          onClick={() => onDelete(a)}
+                          disabled={deleting === a.name}
+                        />
+                      )}
                     </span>
-                    <span className="muted small">{bytes(a.size)}</span>
-                    <span className="grow" />
-                    {published && (
-                      <CopyButton
-                        value={new URL(publicHref, window.location.origin).toString()}
-                        label={`Copy download URL of ${a.name}`}
-                      />
-                    )}
-                    {downloadable && href && (
-                      <a className="btn btn-ghost btn-sm" href={href} download aria-label={`Download ${a.name}`} title="Download">
-                        <IconDownload />
-                      </a>
-                    )}
-                    {onDelete && (
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => onDelete(a)}
-                        disabled={deleting === a.name}
-                        aria-label={`Remove ${a.name}`}
-                        title="Remove"
-                      >
-                        <IconTrash />
-                      </button>
-                    )}
                   </div>
-                  <div className="sha">
-                    <span>sha256 {a.sha256}</span>
+                  <div className="flex min-w-0 items-center gap-1 ps-6.5 font-mono text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate" title={a.sha256}>
+                      sha256 {a.sha256}
+                    </span>
                     <CopyButton value={a.sha256} label={`Copy SHA-256 of ${a.name}`} />
                   </div>
                 </li>

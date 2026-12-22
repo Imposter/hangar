@@ -17,7 +17,10 @@ import type { Channel } from '../api/types'
 import { compare } from '../lib/semver'
 import { Dialog } from './Dialog'
 import { ErrorAlert } from './States'
-import { IconAlert } from './Icons'
+import { Button, Field, Hint, Notice, controlClass } from './kit'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { channelState, describeChannel, isFullyRolledOut, STEPS } from './Rollout'
 
 export interface ChannelReleaseDialogProps {
@@ -84,21 +87,20 @@ export function ChannelReleaseDialog(p: ChannelReleaseDialogProps) {
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={p.onClose} disabled={m.isPending}>
+          <Button onClick={p.onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button className={`btn ${downgrade ? 'btn-danger' : 'btn-primary'}`} onClick={submit} disabled={!canSubmit}>
-            {m.isPending ? 'Saving…' : downgrade ? `Downgrade ${channel}` : `Put on ${channel || 'channel'}`}
-          </button>
+          </Button>
+          <Button variant={downgrade ? 'danger-solid' : 'primary'} onClick={submit} disabled={!canSubmit} busy={m.isPending}>
+            {downgrade ? `Downgrade ${channel}` : `Put on ${channel || 'channel'}`}
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="cr-channel">Channel</label>
-          <select
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Channel" htmlFor="cr-channel">
+          <NativeSelect
             id="cr-channel"
-            className="select"
+            className={controlClass}
             value={channel}
             disabled={p.lockChannel}
             onChange={(e) => {
@@ -107,103 +109,105 @@ export function ChannelReleaseDialog(p: ChannelReleaseDialogProps) {
             }}
           >
             {p.channels.map((c) => (
-              <option key={c.slug} value={c.slug}>
+              <NativeSelectOption key={c.slug} value={c.slug}>
                 {c.name || c.slug}
                 {c.current ? ` (${describeChannel(c)})` : ' (empty)'}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="cr-version">Release</label>
+          </NativeSelect>
+        </Field>
+        <Field label="Release" htmlFor="cr-version">
           {p.lockVersion ? (
-            <input id="cr-version" className="input mono" value={version} readOnly />
+            <Input id="cr-version" className={`${controlClass} font-mono`} value={version} readOnly />
           ) : (
-            <select
+            <NativeSelect
               id="cr-version"
-              className="select"
+              className={controlClass}
               value={version}
               onChange={(e) => {
                 setVersion(e.target.value)
                 reset()
               }}
             >
-              <option value="">{releases.isPending ? 'Loading…' : 'Choose a release'}</option>
+              <NativeSelectOption value="">{releases.isPending ? 'Loading…' : 'Choose a release'}</NativeSelectOption>
               {published.map((r) => (
-                <option key={r.version} value={r.version}>
+                <NativeSelectOption key={r.version} value={r.version}>
                   {r.version}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           )}
-        </div>
+        </Field>
       </div>
 
-      <div className="field">
-        <label htmlFor="cr-rollout">Rollout</label>
-        <select id="cr-rollout" className="select" value={rollout} onChange={(e) => setRollout(Number(e.target.value))}>
+      <Field
+        label="Rollout"
+        htmlFor="cr-rollout"
+        hint={
+          rollout < 100 && !restage ? (
+            <>
+              The rest get {st.base ? <code className="font-mono">{st.base}</code> : 'nothing until it reaches them'}
+              {st.rolling && st.rolling !== version ? (
+                <>
+                  ; this replaces <code className="font-mono">{st.rolling}</code>, which is rolling at {st.percent} %
+                </>
+              ) : null}
+              . Raise it later from the channel card.
+            </>
+          ) : undefined
+        }
+      >
+        <NativeSelect id="cr-rollout" className={controlClass} value={rollout} onChange={(e) => setRollout(Number(e.target.value))}>
           {STEPS.map((s) => (
-            <option key={s} value={s}>
+            <NativeSelectOption key={s} value={s}>
               {s === 100 ? 'Everyone (100%)' : `${s}% of installs`}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-        {rollout < 100 && !restage && (
-          <span className="hint">
-            The rest get {st.base ? <code>{st.base}</code> : 'nothing until it reaches them'}
-            {st.rolling && st.rolling !== version ? (
-              <>
-                ; this replaces <code>{st.rolling}</code>, which is rolling at {st.percent} %
-              </>
-            ) : null}
-            . Raise it later from the channel strip.
-          </span>
-        )}
-      </div>
+        </NativeSelect>
+      </Field>
 
       {releases.error && !p.lockVersion && <ErrorAlert error={releases.error} />}
       {!p.lockVersion && releases.isSuccess && published.length === 0 && (
-        <p className="hint">There are no published releases yet. Publish a draft first.</p>
+        <Hint>There are no published releases yet. Publish a draft first.</Hint>
       )}
 
-      {same && <p className="hint">{channel} already serves {version}.</p>}
+      {same && <Hint>{channel} already serves {version}.</Hint>}
       {(restage || isFullyRolledOut(m.error)) && (
-        <div className="alert alert-warning" role="alert" data-testid="fully-rolled-out">
-          <IconAlert />
-          <p>
-            <strong>{version} is already fully rolled out on {channel}.</strong> A base can’t be staged back below 100 %.
+        <Notice tone="warning" role="alert" testId="fully-rolled-out">
+          <p className="m-0">
+            <strong className="font-semibold">{version} is already fully rolled out on {channel}.</strong> A base can’t be staged back below 100 %.
             {st.rolling ? ' Put it on for everyone to end the rollout, or' : ''} stage a different release instead.
           </p>
-        </div>
+        </Notice>
       )}
       {current && version && !same && !restage && !downgrade && version !== current && (
-        <p className="hint">
-          {channel} moves from <code>{current}</code> to <code>{version}</code>. Installs on {channel} pick it up at
-          their next check.
-        </p>
+        <Notice tone="info">
+          <p className="m-0">
+            {channel} moves from <code>{current}</code> to <code>{version}</code>. Installs on {channel} pick it up at their next check.
+          </p>
+        </Notice>
       )}
 
       {downgrade && (
-        <div className="alert alert-warning" role="alert" data-testid="downgrade-warning">
-          <IconAlert />
-          <div className="stack-sm">
-            <p>
-              <strong>This is a downgrade.</strong>{' '}
-              {predicted && current ? (
-                <>
-                  {channel} currently serves <code>{current}</code>; <code>{version}</code> is older.
-                </>
-              ) : (
-                (m.error as ApiError | null)?.message
-              )}{' '}
-              Clients that already run a newer version may refuse it, and those that accept it will go back.
-            </p>
-            <label className="check">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-              <span>I understand. Allow the downgrade.</span>
+        <Notice tone="warning" role="alert" testId="downgrade-warning">
+          <p className="m-0">
+            <strong className="font-semibold">This is a downgrade.</strong>{' '}
+            {predicted && current ? (
+              <>
+                {channel} currently serves <code>{current}</code>; <code>{version}</code> is older.
+              </>
+            ) : (
+              (m.error as ApiError | null)?.message
+            )}{' '}
+            Clients that already run a newer version may refuse it, and those that accept it will go back.
+          </p>
+          <div className="flex items-center gap-2.5">
+            <Checkbox id="cr-ack" checked={ack} onCheckedChange={(v) => setAck(v === true)} className="bg-input-background" />
+            <label htmlFor="cr-ack" className="cursor-pointer font-medium">
+              I understand. Allow the downgrade.
             </label>
           </div>
-        </div>
+        </Notice>
       )}
 
       {showError && <ErrorAlert error={m.error} />}

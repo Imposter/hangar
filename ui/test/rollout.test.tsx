@@ -19,13 +19,13 @@ describe('channels as a base plus a rolling release', () => {
   it('turns the slider off for a fully rolled-out release, and raises a rolling one to become the base', async () => {
     const { user } = renderApp('/p/acme-thermostat', { roles: ['hangar:publisher'] })
     const stable = await screen.findByTestId('channel-stable')
-    expect(within(stable).getByRole('slider', { name: 'Rollout of 0.2.0 on stable' })).toBeDisabled()
+    expect(within(stable).getByRole('slider', { name: 'Rollout of 0.2.0 on stable' })).toHaveAttribute('aria-disabled', 'true')
     expect(within(stable).getByText(/reached everyone, so it is the base/)).toBeInTheDocument()
 
     const beta = screen.getByTestId('channel-beta')
     const slider = within(beta).getByRole('slider', { name: 'Rollout of 0.3.0-beta.2 on beta' })
-    expect(slider).toBeEnabled()
-    fireEvent.change(slider, { target: { value: '5' } }) // the last step: 100 %
+    expect(slider).not.toHaveAttribute('aria-disabled')
+    fireEvent.keyDown(slider, { key: 'End' }) // the last step: 100 %
     expect(within(beta).getByText(/becomes the base/)).toBeInTheDocument()
     await user.click(within(beta).getByRole('button', { name: 'Set to 100%' }))
     expect(await within(beta).findByText(/fully rolled out/)).toBeInTheDocument()
@@ -41,7 +41,7 @@ describe('channels as a base plus a rolling release', () => {
     const { user } = renderApp('/p/acme-thermostat', { roles: ['hangar:publisher'] })
     const beta = await screen.findByTestId('channel-beta')
     const slider = within(beta).getByRole('slider', { name: /Rollout/ })
-    fireEvent.change(slider, { target: { value: '2' } }) // 10 %
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' }) // one step down from 25 %: 10 %
     await user.click(within(beta).getByRole('button', { name: 'Set to 10%' }))
     const alert = await within(beta).findByTestId('fully-rolled-out-beta')
     expect(alert).toHaveTextContent('0.3.0-beta.2 is already fully rolled out.')

@@ -33,3 +33,17 @@ if (typeof window !== 'undefined') {
   })) as unknown as typeof window.matchMedia
 }
 
+
+// Radix primitives (Slider, Checkbox, Dialog) use APIs jsdom doesn't have.
+if (typeof window !== 'undefined') {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+  const proto = window.HTMLElement.prototype as unknown as Record<string, unknown>
+  proto.hasPointerCapture ??= () => false
+  proto.setPointerCapture ??= () => {}
+  proto.releasePointerCapture ??= () => {}
+  proto.scrollIntoView ??= () => {}
+}

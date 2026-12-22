@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { Link } from 'react-router-dom'
-import { Empty } from '../components/States'
-import { IconSearch } from '../components/Icons'
+import { SearchX } from 'lucide-react'
+import { ButtonLink, EmptyState, PageHeader } from '../components/kit'
 
 export function NotFound() {
   return (
-    <div className="panel">
-      <Empty icon={<IconSearch />} title="Page not found" actions={<Link className="btn" to="/">Back to products</Link>}>
-        There’s nothing at this address.
-      </Empty>
-    </div>
+    <>
+      <PageHeader title="Page not found" />
+      <EmptyState icon={SearchX} title="There’s nothing at this address" actions={<ButtonLink to="/">Back to products</ButtonLink>}>
+        The link may be out of date, or the product may have been deleted.
+      </EmptyState>
+    </>
   )
 }

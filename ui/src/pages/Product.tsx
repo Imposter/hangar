@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeftRight, ArrowUp, Layers, Plus, Radar } from 'lucide-react'
 import { useChannels, useProduct, useReleases } from '../api/queries'
-import type { Channel, Release, ReleaseState } from '../api/types'
+import type { Channel, InstallStats, Release, ReleaseState } from '../api/types'
 import { useMe } from '../auth/session'
 import { can } from '../auth/roles'
 import { ChannelChips, StateBadge } from '../components/Badges'
 import { ChannelReleaseDialog } from '../components/ChannelReleaseDialog'
-import { Empty, ErrorState, LoadingRows, Skeleton } from '../components/States'
-import { IconArrowUp, IconBox, IconPlus, IconSwap } from '../components/Icons'
+import { DataTable, Row, Td, Th } from '../components/DataTable'
+import { ErrorState, LoadingRows } from '../components/States'
 import { useToast } from '../components/Toasts'
-import { bytes, dateTime, relative } from '../lib/format'
+import { Badge, Button, ButtonLink, EmptyState, Mono, Muted, PageHeader, Panel } from '../components/kit'
 import { Adoption, channelState, RolloutControl } from '../components/Rollout'
-import type { InstallStats } from '../api/types'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { bytes, dateTime, relative } from '../lib/format'
 
 /** Where "Promote" sends a channel's release by default: beta → stable, else the first other. */
 export function promoteTarget(from: string, channels: Channel[]): string | undefined {
@@ -22,6 +25,13 @@ export function promoteTarget(from: string, channels: Channel[]): string | undef
 }
 
 type Action = { kind: 'promote'; from: Channel } | { kind: 'change'; channel: Channel }
+
+const STATES = [
+  ['', 'All'],
+  ['draft', 'Drafts'],
+  ['published', 'Published'],
+  ['yanked', 'Yanked'],
+] as const
 
 export function ProductPage() {
   const { product = '' } = useParams()
@@ -34,52 +44,45 @@ export function ProductPage() {
   const [action, setAction] = useState<Action | null>(null)
   const info = productQ.data
   const publisher = can.publish(me)
+  const base = `/p/${encodeURIComponent(product)}`
 
-  if (channels.error) {
-    return (
-      <div className="panel">
-        <ErrorState error={channels.error} onRetry={() => void channels.refetch()} />
-      </div>
-    )
-  }
+  if (channels.error) return <ErrorState error={channels.error} onRetry={() => void channels.refetch()} />
 
   const list = releases.data?.pages.flatMap((p) => p.items) ?? []
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="crumbs">
-            <Link to="/">Products</Link>
-            <span>/</span>
-          </div>
-          <h1>{info?.name ?? product}</h1>
-          <p className="muted">
-            <span className="mono">{product}</span>
+      <PageHeader
+        title={info?.name ?? product}
+        subtitle={
+          <>
+            <Mono>{product}</Mono>
             {info?.description ? ` · ${info.description}` : ''}
-          </p>
-        </div>
-        <div className="row">
-          <Link className="btn" to={`/p/${encodeURIComponent(product)}/installs`}>
-            Installs
-          </Link>
-          {publisher && (
-            <Link className="btn btn-primary" to={`/p/${encodeURIComponent(product)}/releases/new`}>
-              <IconPlus /> New release
-            </Link>
-          )}
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <ButtonLink to={`${base}/installs`} icon={Radar}>
+              Installs
+            </ButtonLink>
+            {publisher && (
+              <ButtonLink variant="primary" to={`${base}/releases/new`} icon={Plus}>
+                New release
+              </ButtonLink>
+            )}
+          </>
+        }
+      />
 
       {info?.stats && <Stats product={product} stats={info.stats} />}
 
-      <section aria-label="Channels" className="channels">
+      <section aria-label="Channels" className="grid grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] items-start gap-4">
         {channels.isPending
           ? [0, 1].map((i) => (
-              <div className="panel channel" key={i}>
-                <Skeleton width="30%" />
-                <Skeleton width="55%" height="1.6rem" />
-                <Skeleton width="70%" />
+              <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-panel" key={i}>
+                <Skeleton className="h-3 w-1/4" />
+                <Skeleton className="h-7 w-1/2" />
+                <Skeleton className="h-3.5 w-3/4" />
               </div>
             ))
           : channels.data.map((c) => (
@@ -94,62 +97,58 @@ export function ProductPage() {
               />
             ))}
         {channels.isSuccess && channels.data.length === 0 && (
-          <div className="panel channel">
-            <span className="muted">This product has no channels. An administrator can add them in Settings.</span>
+          <div className="rounded-xl border border-dashed border-border-strong p-5 text-muted-foreground">
+            This product has no channels. An administrator can add them in Settings.
           </div>
         )}
       </section>
 
-      <section className="panel" aria-labelledby="releases-h">
-        <div className="panel-head">
-          <h2 id="releases-h">Releases</h2>
-          <div className="tabs" role="tablist" aria-label="Filter by state">
-            {(
-              [
-                ['', 'All'],
-                ['draft', 'Drafts'],
-                ['published', 'Published'],
-                ['yanked', 'Yanked'],
-              ] as const
-            ).map(([s, l]) => (
-              <button key={s} role="tab" aria-selected={state === s} onClick={() => setState(s)}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
+      <Panel
+        title="Releases"
+        flush
+        actions={
+          <Tabs value={state} onValueChange={(v) => setState(v as ReleaseState | '')}>
+            <TabsList aria-label="Filter by state">
+              {STATES.map(([s, l]) => (
+                <TabsTrigger key={s} value={s} className="px-3">
+                  {l}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
+      >
         {releases.isPending ? (
           <LoadingRows cols={5} />
         ) : releases.error ? (
           <ErrorState error={releases.error} onRetry={() => void releases.refetch()} />
         ) : list.length === 0 ? (
-          <Empty
-            icon={<IconBox />}
+          <EmptyState
+            icon={Layers}
+            dashed={false}
             title={state ? `No ${state} releases` : 'No releases yet'}
             actions={
               publisher &&
               !state && (
-                <Link className="btn btn-primary" to={`/p/${encodeURIComponent(product)}/releases/new`}>
-                  <IconPlus /> New release
-                </Link>
+                <ButtonLink variant="primary" to={`${base}/releases/new`} icon={Plus}>
+                  New release
+                </ButtonLink>
               )
             }
           >
-            {state
-              ? 'Nothing matches this filter.'
-              : 'Create a release, upload its files, then publish it and put it on a channel.'}
-          </Empty>
+            {state ? 'Nothing matches this filter.' : 'Create a release, upload its files, then publish it and put it on a channel.'}
+          </EmptyState>
         ) : (
           <ReleasesTable product={product} releases={list} />
         )}
         {releases.hasNextPage && (
-          <div className="panel-body" style={{ textAlign: 'center' }}>
-            <button className="btn" onClick={() => void releases.fetchNextPage()} disabled={releases.isFetchingNextPage}>
-              {releases.isFetchingNextPage ? 'Loading…' : 'Load more'}
-            </button>
+          <div className="flex justify-center border-t border-border-subtle p-3">
+            <Button small onClick={() => void releases.fetchNextPage()} busy={releases.isFetchingNextPage}>
+              Load more
+            </Button>
           </div>
         )}
-      </section>
+      </Panel>
 
       {action?.kind === 'promote' && channels.data && (
         <ChannelReleaseDialog
@@ -199,56 +198,60 @@ function ChannelCard({
   const st = channelState(c)
   const rel = (v: string) => `/p/${encodeURIComponent(product)}/releases/${encodeURIComponent(v)}`
   return (
-    <div className="panel channel" data-testid={`channel-${c.slug}`}>
-      <div className="channel-name">
-        <span>{c.name || c.slug}</span>
-        {c.name && c.name.toLowerCase() !== c.slug && <span className="mono small muted">{c.slug}</span>}
+    <div className="flex flex-col gap-3.5 rounded-xl border bg-card p-5 text-card-foreground shadow-panel" data-testid={`channel-${c.slug}`}>
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{c.name || c.slug}</span>
+        {c.name && c.name.toLowerCase() !== c.slug && <Mono className="text-xs text-muted-foreground">{c.slug}</Mono>}
+        <span className="flex-1" />
+        {st.rolling && <Badge tone="info">Rolling out</Badge>}
       </div>
       {c.current ? (
-        <>
-          <div className="channel-version">
+        <div className="flex flex-col gap-1">
+          <div className="font-mono text-2xl leading-tight font-semibold tracking-tight">
             {st.base ? (
-              <Link to={rel(st.base)}>{st.base}</Link>
+              <Link to={rel(st.base)} className="text-foreground no-underline hover:text-primary hover:no-underline">
+                {st.base}
+              </Link>
             ) : (
-              <span className="channel-empty">No base</span>
+              <span className="font-sans text-xl font-medium text-muted-foreground">No base</span>
             )}
           </div>
           {st.rolling && (
-            <span className="small channel-rolling" data-testid={`channel-summary-${c.slug}`}>
+            <span className="text-[0.8125rem] text-soft-foreground" data-testid={`channel-summary-${c.slug}`}>
               {st.base ? (
                 <>
-                  base <Link className="mono" to={rel(st.base)}>{st.base}</Link>,{' '}
+                  base <Link className="font-mono" to={rel(st.base)}>{st.base}</Link>,{' '}
                 </>
               ) : (
                 'no base, '
               )}
-              rolling <Link className="mono" to={rel(st.rolling)}>{st.rolling}</Link> at {st.percent} %
+              rolling <Link className="font-mono" to={rel(st.rolling)}>{st.rolling}</Link> at {st.percent} %
             </span>
           )}
-          <span className="muted small" title={dateTime(c.current.published_at)}>
+          <span className="text-[0.8125rem] text-muted-foreground" title={dateTime(c.current.published_at)}>
             {st.rolling ? 'Rolling since ' : ''}
             {c.current.published_at ? relative(c.current.published_at) : 'Current'}
             {c.current.published_by ? ` by ${c.current.published_by.name}` : ''}
           </span>
-        </>
+        </div>
       ) : (
-        <>
-          <div className="channel-empty">Empty</div>
-          <span className="muted small">Nothing is offered on this channel.</span>
-        </>
+        <div className="flex flex-col gap-1">
+          <div className="text-xl font-medium text-muted-foreground">Empty</div>
+          <span className="text-[0.8125rem] text-muted-foreground">Nothing is offered on this channel.</span>
+        </div>
       )}
       <Adoption channel={c} />
       <RolloutControl product={product} channel={c} canEdit={canAct} />
       {canAct && (
-        <div className="channel-actions">
+        <div className="flex flex-wrap gap-2 border-t border-border-subtle pt-3.5">
           {canPromote && (
-            <button className="btn btn-sm" onClick={onPromote}>
-              <IconArrowUp /> Promote
-            </button>
+            <Button small icon={ArrowUp} onClick={onPromote}>
+              Promote
+            </Button>
           )}
-          <button className="btn btn-sm" onClick={onChange}>
-            <IconSwap /> Change
-          </button>
+          <Button small icon={ArrowLeftRight} onClick={onChange}>
+            Change
+          </Button>
         </div>
       )}
     </div>
@@ -260,46 +263,57 @@ function ReleasesTable({ product, releases }: { product: string; releases: Relea
   const href = (r: Release) =>
     `/p/${encodeURIComponent(product)}/releases/${encodeURIComponent(r.version)}${r.state === 'draft' ? '/edit' : ''}`
   return (
-    <div className="table-wrap">
-      <table className="table stackable">
-        <thead>
-          <tr>
-            <th>Version</th>
-            <th>State</th>
-            <th>Date</th>
-            <th>Channels</th>
-            <th className="num">Size</th>
-          </tr>
-        </thead>
-        <tbody>
-          {releases.map((r) => {
-            const inst = r.artifacts.filter((a) => a.role === 'installable')
-            const size = inst.length === 1 ? bytes(inst[0]!.size) : inst.length ? `${inst.length} platforms` : null
-            return (
-              <tr key={r.version} className="clickable" onClick={() => nav(href(r))}>
-                <td className="primary-cell" data-label="Version">
-                  <Link className="mono" to={href(r)} onClick={(e) => e.stopPropagation()}>
-                    {r.version}
-                  </Link>
-                </td>
-                <td data-label="State">
-                  <StateBadge state={r.state} />
-                </td>
-                <td data-label="Date" className="nowrap" title={dateTime(r.published_at ?? r.created_at)}>
-                  {relative(r.published_at ?? r.created_at)}
-                </td>
-                <td data-label="Channels">
-                  <ChannelChips channels={r.channels} />
-                </td>
-                <td data-label="Size" className="num">
-                  {size ?? <span className="muted">—</span>}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      caption="Releases"
+      head={
+        <>
+          <Th>Version</Th>
+          <Th>State</Th>
+          <Th>Date</Th>
+          <Th>Channels</Th>
+          <Th numeric>Size</Th>
+        </>
+      }
+    >
+      {releases.map((r) => {
+        const inst = r.artifacts.filter((a) => a.role === 'installable')
+        const size = inst.length === 1 ? bytes(inst[0]!.size) : inst.length ? `${inst.length} platforms` : null
+        return (
+          <Row key={r.version} className="cursor-pointer" onClick={() => nav(href(r))}>
+            <Td className="font-medium max-md:text-[0.9375rem]">
+              <Link className="font-mono font-semibold" to={href(r)} onClick={(e) => e.stopPropagation()}>
+                {r.version}
+              </Link>
+            </Td>
+            <Td label="State">
+              <StateBadge state={r.state} />
+            </Td>
+            <Td label="Date" className="text-muted-foreground" title={dateTime(r.published_at ?? r.created_at)}>
+              {relative(r.published_at ?? r.created_at)}
+            </Td>
+            <Td label="Channels">
+              <ChannelChips channels={r.channels} />
+            </Td>
+            <Td label="Size" numeric className="text-muted-foreground">
+              {size ?? <Muted>—</Muted>}
+            </Td>
+          </Row>
+        )
+      })}
+    </DataTable>
+  )
+}
+
+function Stat({ to, value, label, mono, testId }: { to: string; value: number; label: string; mono?: boolean; testId?: string }) {
+  return (
+    <Link
+      to={to}
+      data-testid={testId}
+      className="flex min-w-32 flex-col gap-0.5 rounded-xl border bg-card px-4 py-3 text-foreground no-underline shadow-panel transition-colors outline-none hover:border-border-strong hover:no-underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <strong className="font-heading text-2xl leading-tight font-semibold tabular-nums">{value}</strong>
+      <span className={mono ? 'font-mono text-xs text-muted-foreground' : 'text-[0.8125rem] font-normal text-muted-foreground'}>{label}</span>
+    </Link>
   )
 }
 
@@ -307,20 +321,11 @@ function Stats({ product, stats }: { product: string; stats: InstallStats }) {
   const platforms = Object.entries(stats.by_platform).sort((a, b) => b[1] - a[1])
   const base = `/p/${encodeURIComponent(product)}/installs`
   return (
-    <section className="stat-row" aria-label="Installs">
-      <Link className="stat" to={base}>
-        <strong>{stats.total}</strong>
-        <span>installs</span>
-      </Link>
-      <Link className="stat" to={`${base}?seen_within=24h`}>
-        <strong>{stats.seen_24h}</strong>
-        <span>seen in 24 h</span>
-      </Link>
+    <section className="flex flex-wrap gap-3" aria-label="Installs">
+      <Stat to={base} value={stats.total} label="installs" />
+      <Stat to={`${base}?seen_within=24h`} value={stats.seen_24h} label="seen in 24 h" />
       {platforms.map(([p, n]) => (
-        <Link key={p} className="stat" to={`${base}?platform=${encodeURIComponent(p)}`} data-testid={`platform-count-${p}`}>
-          <strong>{n}</strong>
-          <span className="mono">{p}</span>
-        </Link>
+        <Stat key={p} to={`${base}?platform=${encodeURIComponent(p)}`} value={n} label={p} mono testId={`platform-count-${p}`} />
       ))}
     </section>
   )

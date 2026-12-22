@@ -1,0 +1,291 @@
+/* SPDX-License-Identifier: MIT */
+/* Tailwind and shadcn/ui, on Hangar's tokens.
+
+   The structure follows Gatehouse: shadcn's variables (--primary, --border, ...) and the
+   Tailwind classes built on them (bg-primary, border-border, ...) read Hangar's --hg-*
+   tokens, which switch for dark mode with prefers-color-scheme. Hangar keeps its own
+   identity: a steel "hangar door" blue accent and slightly cooler neutrals than
+   Gatehouse's green. */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn-tailwind.css";
+
+/* Dark mode is the system setting, as in Gatehouse. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+
+  --hg-font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --hg-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --hg-font-brand: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+
+  --hg-bg: #f4f5f7;
+  --hg-bg-accent: #e6ecf4;
+  --hg-surface: #ffffff;
+  --hg-surface-sunken: #f7f8fa;
+  --hg-input: #ffffff;
+  --hg-text: #15181d;
+  --hg-text-soft: #363c45;
+  --hg-muted: #59616c;
+  --hg-border: #e0e4ea;
+  --hg-border-subtle: #ebedf1;
+  --hg-border-strong: #c8ced7;
+  --hg-primary: #2b4f7e;
+  --hg-primary-hover: #213e64;
+  --hg-primary-text: #ffffff;
+  --hg-focus: rgba(43, 79, 126, 0.3);
+  --hg-danger: #b42318;
+  --hg-danger-solid-text: #ffffff;
+  --hg-success-bg: #e7f6ee;
+  --hg-success-text: #067647;
+  --hg-danger-bg: #fef3f2;
+  --hg-danger-text: #b42318;
+  --hg-warning-bg: #fef4e6;
+  --hg-warning-text: #93370d;
+  --hg-neutral-bg: #eff1f4;
+  --hg-neutral-text: #4a515b;
+  --hg-info-bg: #eef4ff;
+  --hg-info-text: #1d4ed8;
+  --hg-inverse-bg: #15181d;
+  --hg-inverse-text: #f4f5f7;
+  --hg-inverse-link: #9dbbe6;
+  --hg-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 12px 32px -16px rgba(16, 24, 40, 0.18);
+  --hg-shadow-panel: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --hg-shadow-dialog: 0 20px 40px -12px rgba(16, 24, 40, 0.25);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hg-bg: #0e1014;
+    --hg-bg-accent: #142033;
+    --hg-surface: #15181e;
+    --hg-surface-sunken: #111318;
+    --hg-input: #111318;
+    --hg-text: #e7e9ed;
+    --hg-text-soft: #c4c9d1;
+    --hg-muted: #99a1ad;
+    --hg-border: #272c35;
+    --hg-border-subtle: #1e2229;
+    --hg-border-strong: #3a414c;
+    --hg-primary: #9dbbe6;
+    --hg-primary-hover: #b8cff0;
+    --hg-primary-text: #0e1014;
+    --hg-focus: rgba(157, 187, 230, 0.38);
+    --hg-danger: #f97066;
+    --hg-danger-solid-text: #0e1014;
+    --hg-success-bg: #0f2a1e;
+    --hg-success-text: #6ce9a6;
+    --hg-danger-bg: #2d1513;
+    --hg-danger-text: #fda29b;
+    --hg-warning-bg: #2e2113;
+    --hg-warning-text: #fec84b;
+    --hg-neutral-bg: #1e2229;
+    --hg-neutral-text: #c4c9d1;
+    --hg-info-bg: #0f2340;
+    --hg-info-text: #93c5fd;
+    --hg-inverse-bg: #2a303a;
+    --hg-inverse-text: #e7e9ed;
+    --hg-inverse-link: #9dbbe6;
+    --hg-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+    --hg-shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.02);
+    --hg-shadow-dialog: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  }
+}
+
+:root {
+  --background: var(--hg-bg);
+  --foreground: var(--hg-text);
+  --card: var(--hg-surface);
+  --card-foreground: var(--hg-text);
+  --popover: var(--hg-surface);
+  --popover-foreground: var(--hg-text);
+  --primary: var(--hg-primary);
+  --primary-foreground: var(--hg-primary-text);
+  --primary-hover: var(--hg-primary-hover);
+  --secondary: var(--hg-neutral-bg);
+  --secondary-foreground: var(--hg-neutral-text);
+  --muted: var(--hg-surface-sunken);
+  --muted-foreground: var(--hg-muted);
+  --accent: var(--hg-border-subtle);
+  --accent-foreground: var(--hg-text);
+  --destructive: var(--hg-danger);
+  --destructive-foreground: var(--hg-danger-solid-text);
+  --border: var(--hg-border);
+  --input: var(--hg-border-strong);
+  --input-background: var(--hg-input);
+  --ring: var(--hg-primary);
+  --focus: var(--hg-focus);
+  --radius: 8px;
+
+  --soft-foreground: var(--hg-text-soft);
+  --border-subtle: var(--hg-border-subtle);
+  --border-strong: var(--hg-border-strong);
+  --surface-sunken: var(--hg-surface-sunken);
+  --bg-accent: var(--hg-bg-accent);
+  --success: var(--hg-success-bg);
+  --success-foreground: var(--hg-success-text);
+  --warning: var(--hg-warning-bg);
+  --warning-foreground: var(--hg-warning-text);
+  --danger: var(--hg-danger-bg);
+  --danger-foreground: var(--hg-danger-text);
+  --info: var(--hg-info-bg);
+  --info-foreground: var(--hg-info-text);
+  --neutral: var(--hg-neutral-bg);
+  --neutral-foreground: var(--hg-neutral-text);
+  --inverse: var(--hg-inverse-bg);
+  --inverse-foreground: var(--hg-inverse-text);
+  --inverse-link: var(--hg-inverse-link);
+}
+
+@theme inline {
+  --font-sans: var(--hg-font);
+  --font-heading: var(--hg-font);
+  --font-mono: var(--hg-font-mono);
+  --font-brand: var(--hg-font-brand);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+
+  --shadow-xs: var(--hg-shadow-panel);
+  --shadow-panel: var(--hg-shadow-panel);
+  --shadow-card: var(--hg-shadow);
+  --shadow-dialog: var(--hg-shadow-dialog);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-ring: var(--ring);
+  --color-focus: var(--focus);
+
+  --color-soft-foreground: var(--soft-foreground);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-bg-accent: var(--bg-accent);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-foreground: var(--neutral-foreground);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse-link: var(--inverse-link);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply min-h-svh bg-background font-sans text-sm leading-normal text-foreground;
+  }
+  ::selection {
+    background: var(--hg-focus);
+  }
+  /* Links the pages write without classes stay in the accent colour (a utility still wins). */
+  a {
+    color: var(--primary);
+    font-weight: 500;
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  code,
+  kbd,
+  pre {
+    font-family: var(--hg-font-mono);
+  }
+}
+
+/* Rendered release notes: Markdown, sanitised (no raw HTML). */
+@layer components {
+  .hg-prose {
+    @apply text-sm leading-relaxed text-soft-foreground;
+  }
+  .hg-prose > * + * {
+    @apply mt-3;
+  }
+  .hg-prose h1,
+  .hg-prose h2,
+  .hg-prose h3,
+  .hg-prose h4 {
+    @apply font-heading font-semibold tracking-tight text-foreground;
+  }
+  .hg-prose h1 {
+    @apply text-xl;
+  }
+  .hg-prose h2 {
+    @apply text-lg;
+  }
+  .hg-prose h3,
+  .hg-prose h4 {
+    @apply text-base;
+  }
+  .hg-prose ul {
+    @apply list-disc ps-5;
+  }
+  .hg-prose ol {
+    @apply list-decimal ps-5;
+  }
+  .hg-prose li + li {
+    @apply mt-1;
+  }
+  .hg-prose code {
+    @apply rounded bg-neutral px-1 py-0.5 text-[0.8125rem] text-neutral-foreground;
+  }
+  .hg-prose pre {
+    @apply overflow-x-auto rounded-lg border bg-surface-sunken p-3;
+  }
+  .hg-prose pre code {
+    @apply bg-transparent p-0;
+  }
+  .hg-prose blockquote {
+    @apply border-s-2 border-border-strong ps-3 text-muted-foreground;
+  }
+  .hg-prose table {
+    @apply w-auto border-collapse text-sm;
+  }
+  .hg-prose th,
+  .hg-prose td {
+    @apply border px-3 py-1.5 text-start;
+  }
+  .hg-prose th {
+    @apply bg-surface-sunken font-semibold text-foreground;
+  }
+  .hg-prose hr {
+    @apply border-border-subtle;
+  }
+}

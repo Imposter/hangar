@@ -6,17 +6,18 @@
 // come from remark-gfm.
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { cn } from '@/lib/cn'
 
-export function Markdown({ source, empty }: { source: string; empty?: string }) {
-  if (!source.trim()) return <p className="muted">{empty ?? 'No release notes.'}</p>
+export function Markdown({ source, empty, className }: { source: string; empty?: string; className?: string }) {
+  if (!source.trim()) return <p className="m-0 text-muted-foreground">{empty ?? 'No release notes.'}</p>
   return (
-    <div className="md">
+    <div className={cn('hg-prose', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
         components={{
           a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer nofollow" />,
-          img: ({ node: _node, alt }) => <span className="muted">[image: {alt || 'untitled'}]</span>,
+          img: ({ node: _node, alt }) => <span className="text-muted-foreground">[image: {alt || 'untitled'}]</span>,
         }}
       >
         {source}

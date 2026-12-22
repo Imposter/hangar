@@ -1,60 +1,49 @@
 // SPDX-License-Identifier: MIT
 // Designed empty, loading and error states.
-import type { ReactNode } from 'react'
+import { CircleAlert, Lock, MonitorX, SearchX, WifiOff } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { IconAlert, IconLock, IconSearch, IconWifiOff } from './Icons'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { Button, EmptyState } from './kit'
 
-export function Empty({
-  icon,
-  title,
-  children,
-  actions,
-}: {
-  icon?: ReactNode
-  title: ReactNode
-  children?: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <div className="empty">
-      {icon && <div className="empty-icon">{icon}</div>}
-      <h3>{title}</h3>
-      {children && <p>{children}</p>}
-      {actions && <div className="row">{actions}</div>}
-    </div>
-  )
-}
+export { EmptyState as Empty } from './kit'
+
+const showCode = (e: ApiError | null) => !!e && !!e.code && !e.code.startsWith('http_') && e.code !== 'network'
 
 /** A full-panel error, chosen by status: offline, forbidden, not found, or generic. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const e = error instanceof ApiError ? error : null
   const status = e?.status ?? -1
+  const devHost = e?.code === 'dev_mode_host'
   const title =
     status === 0
       ? 'Can’t reach Hangar'
-      : e?.code === 'dev_mode_host'
+      : devHost
         ? 'Development mode answers only on localhost'
         : status === 403
-        ? 'You don’t have access'
-        : status === 404
-          ? 'Not found'
-          : 'Something went wrong'
-  const icon = status === 0 ? <IconWifiOff /> : status === 403 ? <IconLock /> : status === 404 ? <IconSearch /> : <IconAlert />
+          ? 'You don’t have access'
+          : status === 404
+            ? 'Not found'
+            : 'Something went wrong'
+  const icon = status === 0 ? WifiOff : devHost ? MonitorX : status === 403 ? Lock : status === 404 ? SearchX : CircleAlert
   const message = e?.message ?? (error instanceof Error ? error.message : 'An unexpected error occurred.')
   return (
-    <div className="empty" role="alert">
-      <div className="empty-icon danger">{icon}</div>
-      <h3>{title}</h3>
-      <p>{message}</p>
-      {e && e.code && !e.code.startsWith('http_') && e.code !== 'network' && <p className="mono small">{e.code}</p>}
-      {onRetry && status !== 403 && status !== 404 && (
-        <div className="row">
-          <button className="btn" onClick={onRetry}>
+    <EmptyState
+      icon={icon}
+      tone="danger"
+      title={title}
+      role="alert"
+      actions={
+        onRetry && status !== 403 && status !== 404 ? (
+          <Button small onClick={onRetry}>
             Try again
-          </button>
-        </div>
-      )}
-    </div>
+          </Button>
+        ) : undefined
+      }
+    >
+      <span className="block">{message}</span>
+      {showCode(e) && <span className="mt-1 block font-mono text-xs">{e!.code}</span>}
+    </EmptyState>
   )
 }
 
@@ -64,45 +53,32 @@ export function ErrorAlert({ error }: { error: unknown }) {
   const e = error instanceof ApiError ? error : null
   const message = e?.message ?? (error instanceof Error ? error.message : String(error))
   return (
-    <div className="alert alert-error" role="alert">
-      <IconAlert />
-      <div>
-        <p>{message}</p>
-        {e && !e.code.startsWith('http_') && e.code !== 'network' && <p className="code">{e.code}</p>}
+    <div className="flex items-start gap-2.5 rounded-xl border border-destructive/25 bg-danger px-3.5 py-3 text-danger-foreground" role="alert">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="m-0 font-medium">{message}</p>
+        {showCode(e) && <p className="m-0 font-mono text-xs opacity-90">{e!.code}</p>}
       </div>
     </div>
   )
 }
 
-export function Skeleton({ width = '100%', height }: { width?: string | number; height?: string | number }) {
-  return <span className="skeleton" style={{ width, height }} aria-hidden="true" />
-}
-
 export function LoadingRows({ rows = 4, cols = 4 }: { rows?: number; cols?: number }) {
   return (
-    <div className="table-wrap" aria-busy="true" aria-label="Loading">
-      <table className="table">
-        <tbody>
+    <div aria-busy="true" aria-label="Loading">
+      <Table>
+        <TableBody>
           {Array.from({ length: rows }, (_, i) => (
-            <tr key={i}>
+            <TableRow key={i} className="hover:bg-transparent">
               {Array.from({ length: cols }, (_, j) => (
-                <td key={j}>
-                  <Skeleton width={j === 0 ? '60%' : '40%'} />
-                </td>
+                <TableCell key={j} className="px-4 py-3.5">
+                  <Skeleton className={j === 0 ? 'h-4 w-3/5' : 'h-4 w-2/5'} />
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
-  )
-}
-
-export function Spinner({ label }: { label?: string }) {
-  return (
-    <span className="row" role="status">
-      <span className="spinner" aria-hidden="true" />
-      {label && <span>{label}</span>}
-    </span>
   )
 }

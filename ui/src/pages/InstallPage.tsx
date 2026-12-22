@@ -4,15 +4,19 @@
 // facts, and its check-in and report history.
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { History as HistoryIcon, Save, Trash2 } from 'lucide-react'
 import { api } from '../api/client'
 import { useChannels, useInstall, useInvalidateProduct, useReleases } from '../api/queries'
 import type { Install } from '../api/types'
 import { useMe } from '../auth/session'
 import { can } from '../auth/roles'
 import { Dialog } from '../components/Dialog'
-import { Empty, ErrorAlert, ErrorState, Skeleton } from '../components/States'
-import { IconClock } from '../components/Icons'
+import { ErrorAlert, ErrorState } from '../components/States'
+import { Badge, Button, EmptyState, Facts, Field, Mono, Muted, Notice, PageHeader, Panel, controlClass } from '../components/kit'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '../components/Toasts'
 import { dateTime, relative } from '../lib/format'
 import { ChannelCell, ResultBadge, updatePending } from './Installs'
@@ -22,22 +26,16 @@ export function InstallPage() {
   const q = useInstall(product, id)
   if (q.isPending) {
     return (
-      <div className="stack" aria-busy="true" aria-label="Loading install">
-        <Skeleton width="30%" height="1.8rem" />
-        <div className="panel panel-body stack-sm">
-          <Skeleton width="80%" />
-          <Skeleton width="60%" />
+      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading install">
+        <Skeleton className="h-8 w-1/3" />
+        <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-panel">
+          <Skeleton className="h-3.5 w-4/5" />
+          <Skeleton className="h-3.5 w-3/5" />
         </div>
       </div>
     )
   }
-  if (q.error) {
-    return (
-      <div className="panel">
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      </div>
-    )
-  }
+  if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
   return <InstallView key={q.data.install_id} product={product} install={q.data} />
 }
 
@@ -90,222 +88,209 @@ function InstallView({ product, install: i }: { product: string; install: Instal
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="crumbs">
-            <Link to="/">Products</Link>
-            <span>/</span>
-            <Link to={base}>{product}</Link>
-            <span>/</span>
-            <Link to={`${base}/installs`}>Installs</Link>
-            <span>/</span>
-          </div>
-          <h1>{i.name || <span className="mono">{i.install_id}</span>}</h1>
-          {i.name && <p className="mono muted">{i.install_id}</p>}
-        </div>
-        {admin && (
-          <button className="btn btn-danger-outline" onClick={() => setForget(true)}>
-            Forget install
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title={i.name || <span className="font-mono">{i.install_id}</span>}
+        subtitle={i.name ? <Mono>{i.install_id}</Mono> : undefined}
+        badges={updatePending(i) ? <Badge tone="warning">update pending</Badge> : undefined}
+        actions={
+          admin && (
+            <Button variant="danger" icon={Trash2} onClick={() => setForget(true)}>
+              Forget install
+            </Button>
+          )
+        }
+      />
 
-      <div className="grid-2">
-        <div className="stack">
-          <section className="panel" aria-labelledby="state-h">
-            <div className="panel-head">
-              <h2 id="state-h">Update state</h2>
-            </div>
-            <div className="panel-body">
-              <dl className="meta">
-                <dt>Runs</dt>
-                <dd>
-                  <span className="chips">
-                    <code>{i.version ?? 'unknown'}</code>
-                    {updatePending(i) && <span className="badge badge-warning">update pending</span>}
-                  </span>
-                </dd>
-                <dt>Should run</dt>
-                <dd>
-                  {i.effective_version ? <code>{i.effective_version}</code> : <span className="muted">nothing offered</span>}
-                  {i.in_rollout === false && <span className="muted small"> (outside the current rollout)</span>}
-                </dd>
-                <dt>Channel</dt>
-                <dd>
-                  <ChannelCell i={i} />
-                </dd>
-                <dt>Asked for</dt>
-                <dd>{i.requested_channel ?? <span className="muted">no channel (gets the default)</span>}</dd>
-                <dt>Last result</dt>
-                <dd>
-                  <ResultBadge result={i.last_result} />
-                  {i.last_result_version && <span className="muted small"> on {i.last_result_version}</span>}
-                  {i.last_result_at && <span className="muted small"> · {relative(i.last_result_at)}</span>}
-                </dd>
-              </dl>
-              {i.pin_invalid && (
-                <div className="alert alert-error" style={{ marginTop: '1rem' }}>
-                  <p>
-                    The pin <code>{i.pinned_version}</code> is not a published release, so it is ignored and the channel
-                    decides.
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Update state">
+            <Facts
+              items={[
+                {
+                  label: 'Runs',
+                  value: (
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <Mono>{i.version ?? 'unknown'}</Mono>
+                      {updatePending(i) && <Badge tone="warning">update pending</Badge>}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Should run',
+                  value: (
+                    <>
+                      {i.effective_version ? <Mono>{i.effective_version}</Mono> : <Muted>nothing offered</Muted>}
+                      {i.in_rollout === false && <Muted className="text-[0.8125rem]"> (outside the current rollout)</Muted>}
+                    </>
+                  ),
+                },
+                { label: 'Channel', value: <ChannelCell i={i} /> },
+                { label: 'Asked for', value: i.requested_channel ?? <Muted>no channel (gets the default)</Muted> },
+                {
+                  label: 'Last result',
+                  value: (
+                    <>
+                      <ResultBadge result={i.last_result} />
+                      {i.last_result_version && <Muted className="text-[0.8125rem]"> on {i.last_result_version}</Muted>}
+                      {i.last_result_at && <Muted className="text-[0.8125rem]"> · {relative(i.last_result_at)}</Muted>}
+                    </>
+                  ),
+                },
+              ]}
+            />
+            {i.pin_invalid && (
+              <Notice tone="danger">
+                <p className="m-0">
+                  The pin <code>{i.pinned_version}</code> is not a published release, so it is ignored and the channel decides.
+                </p>
+              </Notice>
+            )}
+          </Panel>
 
-          <section className="panel" aria-labelledby="manage-h">
-            <div className="panel-head">
-              <h2 id="manage-h">Override and pin</h2>
-              {!publisher && <span className="muted small">Publishers can change these.</span>}
-            </div>
+          <Panel title="Override and pin" note={!publisher ? 'Publishers can change these.' : undefined}>
             <form
-              className="panel-body stack"
+              className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault()
                 save.mutate()
               }}
             >
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="i-assigned">Channel override</label>
-                  <select id="i-assigned" className="select" value={assigned} disabled={!publisher} onChange={(e) => setAssigned(e.target.value)}>
-                    <option value="">None: use the channel it asks for</option>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Channel override" htmlFor="i-assigned">
+                  <NativeSelect id="i-assigned" className={controlClass} value={assigned} disabled={!publisher} onChange={(e) => setAssigned(e.target.value)}>
+                    <NativeSelectOption value="">None: use the channel it asks for</NativeSelectOption>
                     {(channels.data ?? []).map((c) => (
-                      <option key={c.slug} value={c.slug}>
+                      <NativeSelectOption key={c.slug} value={c.slug}>
                         {c.name || c.slug}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="i-pinned">Pin to version</label>
-                  <select id="i-pinned" className="select" value={pinned} disabled={!publisher} onChange={(e) => setPinned(e.target.value)}>
-                    <option value="">Not pinned</option>
+                  </NativeSelect>
+                </Field>
+                <Field label="Pin to version" htmlFor="i-pinned" hint="Held at this release, even an older one, until cleared.">
+                  <NativeSelect id="i-pinned" className={controlClass} value={pinned} disabled={!publisher} onChange={(e) => setPinned(e.target.value)}>
+                    <NativeSelectOption value="">Not pinned</NativeSelectOption>
                     {[...new Set([...(i.pinned_version ? [i.pinned_version] : []), ...published.map((r) => r.version)])].map((v) => (
-                      <option key={v} value={v}>
+                      <NativeSelectOption key={v} value={v}>
                         {v}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                  <span className="hint">Held at this release, even an older one, until cleared.</span>
-                </div>
-                <div className="field">
-                  <label htmlFor="i-name">Name</label>
-                  <input id="i-name" className="input" value={name} readOnly={!publisher} onChange={(e) => setName(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="i-tags">Tags</label>
-                  <input id="i-tags" className="input" value={tags} readOnly={!publisher} placeholder="lab, early-access" onChange={(e) => setTags(e.target.value)} />
-                </div>
+                  </NativeSelect>
+                </Field>
+                <Field label="Name" htmlFor="i-name">
+                  <Input id="i-name" className={controlClass} value={name} readOnly={!publisher} onChange={(e) => setName(e.target.value)} />
+                </Field>
+                <Field label="Tags" htmlFor="i-tags">
+                  <Input
+                    id="i-tags"
+                    className={controlClass}
+                    value={tags}
+                    readOnly={!publisher}
+                    placeholder="lab, early-access"
+                    onChange={(e) => setTags(e.target.value)}
+                  />
+                </Field>
               </div>
               <ErrorAlert error={save.error} />
               {publisher && (
-                <div className="row" style={{ justifyContent: 'flex-end' }}>
-                  {dirty && <span className="muted small">Unsaved changes</span>}
-                  <button className="btn btn-primary" type="submit" disabled={!dirty || save.isPending}>
-                    {save.isPending ? 'Saving…' : 'Save'}
-                  </button>
+                <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-4">
+                  {dirty && <Muted className="text-[0.8125rem]">Unsaved changes</Muted>}
+                  <Button variant="primary" type="submit" icon={Save} disabled={!dirty} busy={save.isPending}>
+                    Save
+                  </Button>
                 </div>
               )}
             </form>
-          </section>
+          </Panel>
 
-          <section className="panel" aria-labelledby="ih-h">
-            <div className="panel-head">
-              <h2 id="ih-h">History</h2>
-            </div>
+          <Panel title="History" flush>
             {i.history.length ? (
-              <ul className="timeline">
+              <ol className="m-0 flex list-none flex-col p-0">
                 {i.history.map((h, n) => (
-                  <li key={`${h.at}-${n}`}>
-                    <span className="row">
-                      {h.kind === 'report' ? (
-                        <>
-                          Reported <ResultBadge result={(h.result as never) ?? 'none'} />
-                          {h.version && <code>{h.version}</code>}
-                        </>
-                      ) : (
-                        <>
-                          Checked for updates
-                          {h.version && (
-                            <span className="muted">
-                              {' '}
-                              running <code>{h.version}</code>
-                            </span>
-                          )}
-                          {h.channel && <span className="badge badge-primary">{h.channel}</span>}
-                        </>
-                      )}
+                  <li
+                    key={`${h.at}-${n}`}
+                    className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-3 ps-9 pe-4 first:border-t-0"
+                  >
+                    <span
+                      className="absolute start-4 top-[1.15rem] size-2 rounded-full bg-muted-foreground ring-4 ring-neutral data-[kind=report]:bg-primary data-[kind=report]:ring-bg-accent"
+                      data-kind={h.kind}
+                      aria-hidden="true"
+                    />
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {h.kind === 'report' ? (
+                          <>
+                            Reported <ResultBadge result={(h.result as never) ?? 'none'} />
+                            {h.version && <Mono>{h.version}</Mono>}
+                          </>
+                        ) : (
+                          <>
+                            Checked for updates
+                            {h.version && (
+                              <Muted>
+                                running <code className="font-mono">{h.version}</code>
+                              </Muted>
+                            )}
+                            {h.channel && <Badge tone="primary">{h.channel}</Badge>}
+                          </>
+                        )}
+                      </span>
+                      {h.detail && <span className="text-[0.8125rem] text-soft-foreground">{h.detail}</span>}
                     </span>
-                    {h.detail && <span className="soft small">{h.detail}</span>}
-                    <span className="muted small" title={dateTime(h.at)}>
+                    <span className="text-[0.8125rem] text-muted-foreground" title={dateTime(h.at)}>
                       {relative(h.at)}
                     </span>
                   </li>
                 ))}
-              </ul>
+              </ol>
             ) : (
-              <Empty icon={<IconClock />} title="No history yet" />
+              <EmptyState icon={HistoryIcon} dashed={false} title="No history yet" />
             )}
-          </section>
+          </Panel>
         </div>
 
-        <aside className="stack">
-          <section className="panel panel-body" aria-label="Details">
-            <dl className="meta">
-              <dt>Platform</dt>
-              <dd className="mono">{i.platform ?? '—'}</dd>
-              <dt>First seen</dt>
-              <dd title={dateTime(i.first_seen)}>{relative(i.first_seen)}</dd>
-              <dt>Last seen</dt>
-              <dd title={dateTime(i.last_seen)}>{relative(i.last_seen)}</dd>
-              <dt>Last address</dt>
-              <dd className="mono small">{i.last_ip ?? '—'}</dd>
-            </dl>
-          </section>
-          <section className="panel" aria-labelledby="facts-h">
-            <div className="panel-head">
-              <h2 id="facts-h">Facts</h2>
-            </div>
-            <div className="panel-body">
-              {facts.length ? (
-                <dl className="meta" data-testid="facts">
-                  {facts.map(([k, v]) => (
-                    <div key={k} style={{ display: 'contents' }}>
-                      <dt className="mono">{k}</dt>
-                      <dd className="mono">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="muted small">
-                  It hasn’t reported any. Clients send facts as <code>req.&lt;key&gt;=&lt;value&gt;</code>.
-                </p>
-              )}
-            </div>
-          </section>
+        <aside className="flex flex-col gap-6">
+          <Panel title="Details" label="Details">
+            <Facts
+              items={[
+                { label: 'Platform', value: i.platform, mono: true },
+                { label: 'First seen', value: <span title={dateTime(i.first_seen)}>{relative(i.first_seen)}</span> },
+                { label: 'Last seen', value: <span title={dateTime(i.last_seen)}>{relative(i.last_seen)}</span> },
+                { label: 'Last address', value: i.last_ip, mono: true },
+              ]}
+            />
+          </Panel>
+          <Panel title="Facts">
+            {facts.length ? (
+              <Facts testId="facts" items={facts.map(([k, v]) => ({ label: <Mono>{k}</Mono>, value: v, mono: true }))} />
+            ) : (
+              <p className="m-0 text-[0.8125rem] text-muted-foreground">
+                It hasn’t reported any. Clients send facts as <code className="font-mono">req.&lt;key&gt;=&lt;value&gt;</code>.
+              </p>
+            )}
+          </Panel>
         </aside>
       </div>
 
       {forget && (
         <Dialog
+          alert
+          tone="danger"
           title="Forget this install?"
           description="Its record and history are deleted. If it checks again, it registers as new."
           onClose={() => setForget(false)}
           busy={del.isPending}
           footer={
             <>
-              <button className="btn" onClick={() => setForget(false)} disabled={del.isPending}>
+              <Button onClick={() => setForget(false)} disabled={del.isPending} data-autofocus>
                 Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => del.mutate()} disabled={del.isPending}>
-                {del.isPending ? 'Forgetting…' : 'Forget install'}
-              </button>
+              </Button>
+              <Button variant="danger-solid" onClick={() => del.mutate()} busy={del.isPending}>
+                Forget install
+              </Button>
             </>
           }
         >
-          <ErrorAlert error={del.error} />
+          {del.error ? <ErrorAlert error={del.error} /> : null}
         </Dialog>
       )}
     </>

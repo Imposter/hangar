@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
+import { Ban, FileText, History as HistoryIcon, PencilLine, Send } from 'lucide-react'
 import { useChannels, useRelease } from '../api/queries'
 import type { Publication } from '../api/types'
 import { useMe } from '../auth/session'
@@ -10,10 +11,11 @@ import { ChannelChips, StateBadge } from '../components/Badges'
 import { ChannelReleaseDialog } from '../components/ChannelReleaseDialog'
 import { Markdown } from '../components/Markdown'
 import { RequiresView } from '../components/Requires'
-import { Empty, ErrorState, Skeleton } from '../components/States'
-import { IconAlert, IconClock } from '../components/Icons'
+import { ErrorState } from '../components/States'
 import { useToast } from '../components/Toasts'
 import { YankDialog } from '../components/YankDialog'
+import { Badge, Button, ButtonLink, EmptyState, Facts, Muted, Notice, PageHeader, Panel } from '../components/kit'
+import { Skeleton } from '@/components/ui/skeleton'
 import { dateTime, relative } from '../lib/format'
 
 export function ReleasePage() {
@@ -28,137 +30,119 @@ export function ReleasePage() {
 
   if (q.isPending) {
     return (
-      <div className="stack" aria-busy="true" aria-label="Loading release">
-        <Skeleton width="30%" height="1.8rem" />
-        <div className="panel panel-body stack-sm">
-          <Skeleton width="80%" />
-          <Skeleton width="60%" />
-          <Skeleton width="70%" />
+      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading release">
+        <Skeleton className="h-8 w-1/3" />
+        <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-panel">
+          <Skeleton className="h-3.5 w-4/5" />
+          <Skeleton className="h-3.5 w-3/5" />
+          <Skeleton className="h-3.5 w-2/3" />
         </div>
       </div>
     )
   }
-  if (q.error) {
-    return (
-      <div className="panel">
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      </div>
-    )
-  }
+  if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
   const r = q.data
   if (r.state === 'draft' && publisher) return <Navigate to={`${base}/releases/${encodeURIComponent(version)}/edit`} replace />
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="crumbs">
-            <Link to="/">Products</Link>
-            <span>/</span>
-            <Link to={base}>{product}</Link>
-            <span>/</span>
-          </div>
-          <div className="row">
-            <h1 className="mono">{r.version}</h1>
-            <StateBadge state={r.state} />
-          </div>
-        </div>
-        {publisher && (
-          <div className="row">
-            <Link className="btn" to={`${base}/releases/${encodeURIComponent(version)}/edit`}>
-              Edit notes
-            </Link>
-            {r.state === 'published' && (
-              <>
-                <button className="btn btn-primary" onClick={() => setDialog('channel')} disabled={!channels.data?.length}>
-                  Put on channel…
-                </button>
-                <button className="btn btn-danger-outline" onClick={() => setDialog('yank')}>
-                  Yank
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title={<span className="font-mono">{r.version}</span>}
+        badges={<StateBadge state={r.state} />}
+        subtitle={
+          r.published_at
+            ? `Published ${relative(r.published_at)}${r.published_by ? ` by ${r.published_by.name}` : ''}`
+            : `Created ${relative(r.created_at)}${r.created_by ? ` by ${r.created_by.name}` : ''}`
+        }
+        actions={
+          publisher && (
+            <>
+              <ButtonLink to={`${base}/releases/${encodeURIComponent(version)}/edit`} icon={PencilLine}>
+                Edit notes
+              </ButtonLink>
+              {r.state === 'published' && (
+                <>
+                  <Button variant="danger" icon={Ban} onClick={() => setDialog('yank')}>
+                    Yank
+                  </Button>
+                  <Button variant="primary" icon={Send} onClick={() => setDialog('channel')} disabled={!channels.data?.length}>
+                    Put on channel…
+                  </Button>
+                </>
+              )}
+            </>
+          )
+        }
+      />
 
       {r.state === 'yanked' && (
-        <div className="alert alert-error" style={{ marginBottom: '1.25rem' }} role="status">
-          <IconAlert />
-          <div>
-            <p>
-              <strong>Yanked {r.yanked_at ? relative(r.yanked_at) : ''}.</strong> It is never offered as an update and its
-              downloads answer 410 Gone.
-            </p>
-            {r.yank_reason && <p>Reason: {r.yank_reason}</p>}
-          </div>
-        </div>
+        <Notice tone="danger" role="status">
+          <p className="m-0">
+            <strong className="font-semibold">Yanked {r.yanked_at ? relative(r.yanked_at) : ''}.</strong> It is never offered as an update and its
+            downloads answer 410 Gone.
+          </p>
+          {r.yank_reason && <p className="m-0">Reason: {r.yank_reason}</p>}
+        </Notice>
       )}
       {r.state === 'draft' && (
-        <div className="alert alert-warning" style={{ marginBottom: '1.25rem' }}>
-          <IconAlert />
-          <p>This is a draft. Clients can’t see it until it is published.</p>
-        </div>
+        <Notice tone="warning">
+          <p className="m-0">This is a draft. Clients can’t see it until it is published.</p>
+        </Notice>
       )}
 
-      <div className="grid-2">
-        <div className="stack">
-          <section className="panel" aria-labelledby="notes-h">
-            <div className="panel-head">
-              <h2 id="notes-h">Release notes</h2>
-            </div>
-            <div className="panel-body">
-              <Markdown source={r.notes} />
-            </div>
-          </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Release notes">
+            <Markdown source={r.notes} />
+          </Panel>
 
-          <section className="panel" aria-labelledby="art-h">
-            <div className="panel-head">
-              <h2 id="art-h">Files</h2>
-              {r.state !== 'published' && <span className="muted small">Clients can’t download these; you can, while signed in.</span>}
-            </div>
+          <Panel
+            title="Files"
+            flush
+            note={r.state !== 'published' ? 'Clients can’t download these; you can, while signed in.' : `${r.artifacts.length} ${r.artifacts.length === 1 ? 'file' : 'files'}`}
+          >
             {r.artifacts.length ? (
               <ArtifactList artifacts={r.artifacts} published={r.state === 'published'} />
             ) : (
-              <Empty title="No files">This release has no files.</Empty>
+              <EmptyState icon={FileText} dashed={false} title="No files">
+                This release has no files.
+              </EmptyState>
             )}
-          </section>
+          </Panel>
 
-          <section className="panel" aria-labelledby="hist-h">
-            <div className="panel-head">
-              <h2 id="hist-h">History</h2>
-            </div>
+          <Panel title="History" flush>
             <History items={r.history} />
-          </section>
+          </Panel>
         </div>
 
-        <aside className="stack">
-          <section className="panel panel-body stack-sm" aria-label="Details">
-            <dl className="meta">
-              <dt>Channels</dt>
-              <dd>
-                <ChannelChips channels={r.channels} />
-              </dd>
-              <dt>Requires</dt>
-              <dd>
-                <RequiresView requires={r.requires} />
-              </dd>
-              <dt>Created</dt>
-              <dd title={dateTime(r.created_at)}>
-                {relative(r.created_at)}
-                {r.created_by ? ` by ${r.created_by.name}` : ''}
-              </dd>
-              {r.published_at && (
-                <>
-                  <dt>Published</dt>
-                  <dd title={dateTime(r.published_at)}>
-                    {relative(r.published_at)}
-                    {r.published_by ? ` by ${r.published_by.name}` : ''}
-                  </dd>
-                </>
-              )}
-            </dl>
-          </section>
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-20">
+          <Panel title="Details" label="Details">
+            <Facts
+              items={[
+                { label: 'Channels', value: <ChannelChips channels={r.channels} /> },
+                { label: 'Requires', value: <RequiresView requires={r.requires} /> },
+                {
+                  label: 'Created',
+                  value: (
+                    <span title={dateTime(r.created_at)}>
+                      {relative(r.created_at)}
+                      {r.created_by ? ` by ${r.created_by.name}` : ''}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Published',
+                  hidden: !r.published_at,
+                  value: r.published_at && (
+                    <span title={dateTime(r.published_at)}>
+                      {relative(r.published_at)}
+                      {r.published_by ? ` by ${r.published_by.name}` : ''}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </Panel>
         </aside>
       </div>
 
@@ -183,31 +167,38 @@ export function ReleasePage() {
 function History({ items }: { items: Publication[] }) {
   if (!items.length) {
     return (
-      <Empty icon={<IconClock />} title="No history yet">
+      <EmptyState icon={HistoryIcon} dashed={false} title="No history yet">
         It hasn’t been put on a channel.
-      </Empty>
+      </EmptyState>
     )
   }
   return (
-    <ul className="timeline">
+    <ol className="m-0 flex list-none flex-col p-0">
       {items.map((h, i) => (
-        <li key={`${h.channel}-${h.at}-${i}`}>
-          <span>
+        <li
+          key={`${h.channel}-${h.at}-${i}`}
+          className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-3 ps-9 pe-4 first:border-t-0"
+        >
+          <span
+            className="absolute start-4 top-[1.15rem] size-2 rounded-full bg-primary ring-4 ring-bg-accent data-[kind=out]:bg-muted-foreground data-[kind=out]:ring-neutral"
+            data-kind={h.action === 'removed' || h.action === 'cleared' ? 'out' : 'in'}
+            aria-hidden="true"
+          />
+          <span className="flex flex-wrap items-center gap-1.5">
             {h.action === 'fallback' ? 'Fell back on ' : h.action === 'removed' || h.action === 'cleared' ? 'Removed from ' : 'Made current on '}
-            <span className="badge badge-primary">{h.channel}</span>
+            <Badge tone="primary">{h.channel}</Badge>
             {h.previous_version && (
-              <span className="muted">
-                {' '}
-                (was <code>{h.previous_version}</code>)
-              </span>
+              <Muted>
+                (was <code className="font-mono">{h.previous_version}</code>)
+              </Muted>
             )}
           </span>
-          <span className="muted small" title={dateTime(h.at)}>
+          <span className="text-[0.8125rem] text-muted-foreground" title={dateTime(h.at)}>
             {relative(h.at)}
             {h.by ? ` by ${h.by.name}` : ''}
           </span>
         </li>
       ))}
-    </ul>
+    </ol>
   )
 }

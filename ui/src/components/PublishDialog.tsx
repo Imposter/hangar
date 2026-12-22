@@ -13,7 +13,9 @@ import { compare } from '../lib/semver'
 import { Dialog } from './Dialog'
 import { ErrorAlert } from './States'
 import { RequiresView } from './Requires'
-import { IconAlert } from './Icons'
+import { Button, Field, Hint, Notice, controlClass } from './kit'
+import { Checkbox } from '@/components/ui/checkbox'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 export function PublishDialog({
   product,
@@ -62,32 +64,25 @@ export function PublishDialog({
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={m.isPending}>
+          <Button onClick={onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={() => m.mutate()}
-            disabled={!ready || m.isPending || (downgrade && !ack)}
-          >
-            {m.isPending ? 'Publishing…' : published ? `Put on ${channel}` : channel ? `Publish and put on ${channel}` : 'Publish'}
-          </button>
+          </Button>
+          <Button variant="primary" onClick={() => m.mutate()} disabled={!ready || (downgrade && !ack)} busy={m.isPending}>
+            {published ? `Put on ${channel}` : channel ? `Publish and put on ${channel}` : 'Publish'}
+          </Button>
         </>
       }
     >
       {!ready && (
-        <div className="alert alert-error" role="alert">
-          <IconAlert />
-          <p>
-            Upload at least one installable file before publishing.
-          </p>
-        </div>
+        <Notice tone="danger" role="alert">
+          <p className="m-0">Upload at least one installable file before publishing.</p>
+        </Notice>
       )}
-      <dl className="meta">
-        <dt>Version</dt>
-        <dd className="mono">{release.version}</dd>
-        <dt>Requires</dt>
-        <dd>
+      <dl className="m-0 grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-5 gap-y-2.5 rounded-lg border bg-surface-sunken px-4 py-3">
+        <dt className="text-muted-foreground">Version</dt>
+        <dd className="m-0 font-mono font-semibold">{release.version}</dd>
+        <dt className="text-muted-foreground">Requires</dt>
+        <dd className="m-0">
           <RequiresView requires={release.requires} />
         </dd>
         {installable.map((a) => (
@@ -95,16 +90,15 @@ export function PublishDialog({
         ))}
         {extras.length > 0 && (
           <>
-            <dt>Extra</dt>
-            <dd>{extras.map((a) => a.name).join(', ')}</dd>
+            <dt className="text-muted-foreground">Extra</dt>
+            <dd className="m-0">{extras.map((a) => a.name).join(', ')}</dd>
           </>
         )}
       </dl>
-      <div className="field">
-        <label htmlFor="pub-channel">After publishing</label>
-        <select
+      <Field label="After publishing" htmlFor="pub-channel">
+        <NativeSelect
           id="pub-channel"
-          className="select"
+          className={controlClass}
           value={channel}
           onChange={(e) => {
             setChannel(e.target.value)
@@ -112,32 +106,29 @@ export function PublishDialog({
           }}
           disabled={published}
         >
-          <option value="">Don’t put it on a channel yet</option>
+          <NativeSelectOption value="">Don’t put it on a channel yet</NativeSelectOption>
           {channels.data?.map((c) => (
-            <option key={c.slug} value={c.slug}>
+            <NativeSelectOption key={c.slug} value={c.slug}>
               Put on {c.name || c.slug}
               {c.current ? ` (now ${c.current.version})` : ' (empty)'}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-      </div>
+        </NativeSelect>
+      </Field>
       {downgrade && (
-        <div className="alert alert-warning" role="alert">
-          <IconAlert />
-          <div className="stack-sm">
-            <p>
-              {channel} serves <code>{current}</code>, which is newer than <code>{release.version}</code>.
-            </p>
-            <label className="check">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-              <span>Allow the downgrade.</span>
+        <Notice tone="warning" role="alert">
+          <p className="m-0">
+            {channel} serves <code>{current}</code>, which is newer than <code>{release.version}</code>.
+          </p>
+          <div className="flex items-center gap-2.5">
+            <Checkbox id="pub-ack" checked={ack} onCheckedChange={(v) => setAck(v === true)} className="bg-input-background" />
+            <label htmlFor="pub-ack" className="cursor-pointer font-medium">
+              Allow the downgrade.
             </label>
           </div>
-        </div>
+        </Notice>
       )}
-      {published && m.error && (
-        <p className="hint">The release was published; putting it on {channel} failed. You can retry.</p>
-      )}
+      {published && m.error && <Hint>The release was published; putting it on {channel} failed. You can retry.</Hint>}
       <ErrorAlert error={m.error} />
     </Dialog>
   )
@@ -146,11 +137,12 @@ export function PublishDialog({
 function InstallableRow({ platform, name, size, sha }: { platform: string; name: string; size: number; sha: string }) {
   return (
     <>
-      <dt className="mono">{platform}</dt>
-      <dd>
-        {name} · {bytes(size)}
-        <br />
-        <span className="mono small muted" title={sha}>
+      <dt className="font-mono text-[0.8125rem] text-muted-foreground">{platform}</dt>
+      <dd className="m-0 flex min-w-0 flex-col">
+        <span className="break-all">
+          {name} · {bytes(size)}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground" title={sha}>
           sha256 {shortSha(sha)}
         </span>
       </dd>

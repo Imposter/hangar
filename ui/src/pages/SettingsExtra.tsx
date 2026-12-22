@@ -9,7 +9,9 @@ import type { Platform, Product } from '../api/types'
 import { CopyButton } from '../components/CopyButton'
 import { Dialog } from '../components/Dialog'
 import { ErrorAlert, LoadingRows } from '../components/States'
-import { IconAlert, IconPlus, IconTrash } from '../components/Icons'
+import { Badge, Button, Field, Hint, Mono, Notice, SectionHead, controlClass } from '../components/kit'
+import { Input } from '@/components/ui/input'
+import { KeyRound, Plus, RefreshCw, X } from 'lucide-react'
 import { useToast } from '../components/Toasts'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
@@ -29,34 +31,35 @@ export function PlatformSettings({ product }: { product: string }) {
     },
   })
   return (
-    <div className="stack-sm">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h3>Platforms</h3>
-          <p className="hint">Targets this product ships for. Each release has at most one installable file per platform.</p>
-        </div>
-        <button className="btn btn-sm" onClick={() => setAdding(true)}>
-          <IconPlus /> Add platform
-        </button>
-      </div>
+    <div className="flex flex-col gap-3">
+      <SectionHead
+        title="Platforms"
+        description="Targets this product ships for. Each release has at most one installable file per platform."
+        actions={
+          <Button small icon={Plus} onClick={() => setAdding(true)}>
+            Add platform
+          </Button>
+        }
+      />
       {q.isPending ? (
         <LoadingRows cols={2} rows={1} />
       ) : q.error ? (
         <ErrorAlert error={q.error} />
       ) : (
-        <div className="chips" aria-label="Platforms">
+        <div className="flex flex-wrap gap-2" aria-label="Platforms">
           {q.data.map((pl) => (
-            <span key={pl.slug} className="badge" style={{ paddingRight: pl.slug === 'any' ? undefined : '0.15rem' }}>
-              <span className="mono">{pl.slug}</span>
-              {pl.name && pl.name !== pl.slug && <span className="muted">{pl.name}</span>}
+            <span key={pl.slug} className="inline-flex h-7 items-center gap-1.5 rounded-md border bg-surface-sunken ps-2.5 pe-1 text-[0.8125rem] data-[any=true]:pe-2.5" data-any={pl.slug === 'any'}>
+              <Mono className="font-medium">{pl.slug}</Mono>
+              {pl.name && pl.name !== pl.slug && <span className="text-muted-foreground">{pl.name}</span>}
               {pl.slug !== 'any' && (
                 <button
-                  className="btn btn-ghost btn-sm"
-                  style={{ minHeight: 20, padding: '0 0.25rem' }}
+                  type="button"
+                  className="inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-muted hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   aria-label={`Remove platform ${pl.slug}`}
+                  title={`Remove platform ${pl.slug}`}
                   onClick={() => (del.reset(), setRemoving(pl))}
                 >
-                  <IconTrash />
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
               )}
             </span>
@@ -66,22 +69,24 @@ export function PlatformSettings({ product }: { product: string }) {
       {adding && <AddPlatform product={product} onClose={() => setAdding(false)} />}
       {removing && (
         <Dialog
+          alert
+          tone="danger"
           title={`Remove platform ${removing.slug}?`}
           description="Only possible while no file in any release uses it."
           onClose={() => setRemoving(null)}
           busy={del.isPending}
           footer={
             <>
-              <button className="btn" onClick={() => setRemoving(null)} disabled={del.isPending}>
+              <Button onClick={() => setRemoving(null)} disabled={del.isPending} data-autofocus>
                 Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => del.mutate(removing)} disabled={del.isPending}>
-                {del.isPending ? 'Removing…' : 'Remove'}
-              </button>
+              </Button>
+              <Button variant="danger-solid" onClick={() => del.mutate(removing)} busy={del.isPending}>
+                Remove
+              </Button>
             </>
           }
         >
-          <ErrorAlert error={del.error} />
+          {del.error ? <ErrorAlert error={del.error} /> : null}
         </Dialog>
       )}
     </div>
@@ -108,18 +113,18 @@ function AddPlatform({ product, onClose }: { product: string; onClose: () => voi
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={m.isPending}>
+          <Button onClick={onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" form="add-platform" disabled={m.isPending}>
-            {m.isPending ? 'Adding…' : 'Add platform'}
-          </button>
+          </Button>
+          <Button variant="primary" type="submit" form="add-platform" busy={m.isPending}>
+            Add platform
+          </Button>
         </>
       }
     >
       <form
         id="add-platform"
-        className="stack"
+        className="flex flex-col gap-4"
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
@@ -127,29 +132,29 @@ function AddPlatform({ product, onClose }: { product: string; onClose: () => voi
           if (ok) m.mutate()
         }}
       >
-        <div className="field">
-          <label htmlFor="ap-slug">Slug</label>
-          <input
+        <Field
+          label="Slug"
+          htmlFor="ap-slug"
+          error={touched && !ok ? 'Lowercase letters, digits and dashes.' : undefined}
+          hint={
+            <>
+              Clients send it as <code className="font-mono">platform=</code>. For example <code className="font-mono">linux-amd64</code>,{' '}
+              <code className="font-mono">macos-arm64</code>, <code className="font-mono">android</code>.
+            </>
+          }
+        >
+          <Input
             id="ap-slug"
-            className="input mono"
+            className={`${controlClass} font-mono`}
             value={slug}
             placeholder="windows-x64"
             aria-invalid={touched && !ok}
             onChange={(e) => setSlug(e.target.value)}
           />
-          {touched && !ok ? (
-            <span className="field-error">Lowercase letters, digits and dashes.</span>
-          ) : (
-            <span className="hint">
-              Clients send it as <code>platform=</code>. For example <code>linux-amd64</code>, <code>macos-arm64</code>,{' '}
-              <code>android</code>.
-            </span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="ap-name">Name</label>
-          <input id="ap-name" className="input" value={name} placeholder="Windows (x64)" onChange={(e) => setName(e.target.value)} />
-        </div>
+        </Field>
+        <Field label="Name" htmlFor="ap-name">
+          <Input id="ap-name" className={controlClass} value={name} placeholder="Windows (x64)" onChange={(e) => setName(e.target.value)} />
+        </Field>
         <ErrorAlert error={m.error} />
       </form>
     </Dialog>
@@ -182,34 +187,38 @@ export function InstallKeySettings({ product: p }: { product: Product }) {
     rotate.reset()
   }
   return (
-    <div className="stack-sm">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h3>Install key</h3>
-          <p className="hint">
-            {p.install_key
-              ? 'Install endpoints require X-Hangar-Install-Key. Requests without it get 401 and nothing is stored.'
-              : 'Not required. Anyone who knows an install ID can read its manifest or post a report for it.'}
-          </p>
-        </div>
-        <div className="row">
-          <span className={`badge ${p.install_key ? 'badge-success' : 'badge-neutral'}`} data-testid={`install-key-${p.slug}`}>
-            {p.install_key ? 'Required' : 'Off'}
+    <div className="flex flex-col gap-3">
+      <SectionHead
+        title={
+          <span className="inline-flex items-center gap-2">
+            Install key
+            <Badge tone={p.install_key ? 'success' : 'neutral'} testId={`install-key-${p.slug}`}>
+              {p.install_key ? 'Required' : 'Off'}
+            </Badge>
           </span>
-          <button className="btn btn-sm" onClick={() => setDialog('rotate')}>
-            {p.install_key ? 'Rotate key' : 'Create key'}
-          </button>
-          {p.install_key && (
-            <button className="btn btn-sm btn-danger-outline" onClick={() => (remove.reset(), setDialog('remove'))}>
-              Remove
-            </button>
-          )}
-        </div>
-      </div>
-      <p className="hint">
-        Install IDs are not secrets: they are often a serial number, a MAC address or a UUID anyone with the install can
-        read. A key keeps strangers from posting reports or registering installs.
-      </p>
+        }
+        description={
+          p.install_key
+            ? 'Install endpoints require X-Hangar-Install-Key. Requests without it get 401 and nothing is stored.'
+            : 'Not required. Anyone who knows an install ID can read its manifest or post a report for it.'
+        }
+        actions={
+          <>
+            <Button small icon={p.install_key ? RefreshCw : KeyRound} onClick={() => setDialog('rotate')}>
+              {p.install_key ? 'Rotate key' : 'Create key'}
+            </Button>
+            {p.install_key && (
+              <Button small variant="danger" onClick={() => (remove.reset(), setDialog('remove'))}>
+                Remove
+              </Button>
+            )}
+          </>
+        }
+      />
+      <Hint>
+        Install IDs are not secrets: they are often a serial number, a MAC address or a UUID anyone with the install can read. A key keeps strangers from
+        posting reports or registering installs.
+      </Hint>
 
       {dialog === 'rotate' && (
         <Dialog
@@ -221,59 +230,61 @@ export function InstallKeySettings({ product: p }: { product: Product }) {
                 ? 'The old key stops working at once. Every install must be given the new key.'
                 : 'From now on, install endpoints refuse requests without the key.'
           }
+          tone={!key && p.install_key ? 'warning' : undefined}
           onClose={close}
           busy={rotate.isPending}
           footer={
             key ? (
-              <button className="btn btn-primary" onClick={close} data-autofocus>
+              <Button variant="primary" onClick={close} data-autofocus>
                 I’ve stored it
-              </button>
+              </Button>
             ) : (
               <>
-                <button className="btn" onClick={close} disabled={rotate.isPending}>
+                <Button onClick={close} disabled={rotate.isPending}>
                   Cancel
-                </button>
-                <button className="btn btn-primary" onClick={() => rotate.mutate()} disabled={rotate.isPending}>
-                  {rotate.isPending ? 'Creating…' : p.install_key ? 'Rotate key' : 'Create key'}
-                </button>
+                </Button>
+                <Button variant="primary" onClick={() => rotate.mutate()} busy={rotate.isPending}>
+                  {p.install_key ? 'Rotate key' : 'Create key'}
+                </Button>
               </>
             )
           }
         >
           {key ? (
             <>
-              <div className="secret" data-testid="install-key-value">
-                <span className="grow">{key}</span>
+              <div className="flex items-center gap-2 rounded-lg border bg-surface-sunken py-1.5 ps-3.5 pe-1.5" data-testid="install-key-value">
+                <span className="min-w-0 flex-1 font-mono text-[0.8125rem] break-all">{key}</span>
                 <CopyButton value={key} label="Copy install key" />
               </div>
-              <div className="alert alert-warning">
-                <IconAlert />
-                <p>Send it as the X-Hangar-Install-Key header. It can’t be shown again; rotate it if you lose it.</p>
-              </div>
+              <Notice tone="warning">
+                <p className="m-0">Send it as the X-Hangar-Install-Key header. It can’t be shown again; rotate it if you lose it.</p>
+              </Notice>
             </>
-          ) : (
+          ) : rotate.error ? (
             <ErrorAlert error={rotate.error} />
-          )}
+          ) : null}
         </Dialog>
       )}
       {dialog === 'remove' && (
         <Dialog
+          alert
+          tone="danger"
           title="Remove the install key?"
           description="Install endpoints will accept requests without a key again."
           onClose={() => setDialog(null)}
           busy={remove.isPending}
           footer={
             <>
-              <button className="btn" onClick={() => setDialog(null)} disabled={remove.isPending}>
+              <Button onClick={() => setDialog(null)} disabled={remove.isPending} data-autofocus>
                 Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-                {remove.isPending ? 'Removing…' : 'Remove key'}
-              </button>
+              </Button>
+              <Button variant="danger-solid" onClick={() => remove.mutate()} busy={remove.isPending}>
+                Remove key
+              </Button>
             </>
           }
         >
-          <ErrorAlert error={remove.error} />
+          {remove.error ? <ErrorAlert error={remove.error} /> : null}
         </Dialog>
       )}
     </div>

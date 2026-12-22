@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/cn'
+import { Hint, controlClass } from './kit'
 import { Markdown } from './Markdown'
 
 type View = 'split' | 'write' | 'preview'
@@ -28,34 +32,40 @@ export function NotesEditor({
         ['preview', 'Preview'],
       ]
   return (
-    <div className="stack-sm">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <label htmlFor={id} className="label">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-semibold">
           Release notes
         </label>
-        <div className="tabs" role="tablist" aria-label="Notes view">
-          {tabs.map(([v, l]) => (
-            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
+        <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+          <TabsList aria-label="Notes view" className="h-8">
+            {tabs.map(([v, l]) => (
+              <TabsTrigger key={v} value={v} className="px-2.5 text-[0.8125rem]">
+                {l}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
-      <div className="notes-editor" data-view={view}>
-        <textarea
+      <div className={cn('grid gap-3', view === 'split' && 'md:grid-cols-2')}>
+        <Textarea
           id={id}
-          className="textarea mono"
+          className={cn(controlClass, 'min-h-64 font-mono text-[0.8125rem] leading-relaxed', view === 'preview' && 'hidden')}
           value={value}
           readOnly={readOnly}
           onChange={(e) => onChange(e.target.value)}
           placeholder={'## What’s new\n\n- Faster start-up\n- Fixed a crash when the network drops'}
           spellCheck
         />
-        <div className="preview" aria-label="Preview" data-testid="notes-preview">
+        <div
+          className={cn('min-h-64 overflow-auto rounded-md border border-dashed bg-surface-sunken px-4 py-3', view === 'write' && 'hidden')}
+          aria-label="Preview"
+          data-testid="notes-preview"
+        >
           <Markdown source={value} empty="Nothing to preview yet." />
         </div>
       </div>
-      <span className="hint">Markdown. Raw HTML is not rendered. Clients get the text and a short plain summary.</span>
+      <Hint>Markdown. Raw HTML is not rendered. Clients get the text and a short plain summary.</Hint>
     </div>
   )
 }

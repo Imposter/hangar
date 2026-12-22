@@ -12,8 +12,12 @@ import type { Channel, Product } from '../api/types'
 import { useMe } from '../auth/session'
 import { can } from '../auth/roles'
 import { Dialog } from '../components/Dialog'
-import { Empty, ErrorAlert, ErrorState, LoadingRows } from '../components/States'
-import { IconBox, IconPlus, IconTrash } from '../components/Icons'
+import { ErrorAlert, ErrorState, LoadingRows } from '../components/States'
+import { DataTable, Row, Td, Th } from '../components/DataTable'
+import { Button, EmptyState, Field, IconButton, Mono, Muted, PageHeader, Panel, SectionHead, controlClass } from '../components/kit'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Package, Plus, Save, Trash2 } from 'lucide-react'
 import { useToast } from '../components/Toasts'
 import { AdminOnly } from './Audit'
 import { InstallKeySettings, PlatformSettings } from './SettingsExtra'
@@ -34,39 +38,35 @@ function SettingsInner() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Settings</h1>
-          <p className="muted">Products, their channels and platforms, and install keys.</p>
-        </div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          <IconPlus /> New product
-        </button>
-      </div>
+      <PageHeader
+        title="Settings"
+        subtitle="Products, their channels and platforms, and install keys."
+        actions={
+          <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+            New product
+          </Button>
+        }
+      />
       {q.isPending ? (
-        <div className="panel">
+        <Panel flush label="Loading products">
           <LoadingRows cols={3} rows={3} />
-        </div>
+        </Panel>
       ) : q.error ? (
-        <div className="panel">
-          <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-        </div>
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.length === 0 ? (
-        <div className="panel">
-          <Empty
-            icon={<IconBox />}
-            title="No products yet"
-            actions={
-              <button className="btn btn-primary" onClick={() => setCreating(true)}>
-                Create a product
-              </button>
-            }
-          >
-            Each product gets a stable and a beta channel.
-          </Empty>
-        </div>
+        <EmptyState
+          icon={Package}
+          title="No products yet"
+          actions={
+            <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+              Create a product
+            </Button>
+          }
+        >
+          Each product gets a stable and a beta channel.
+        </EmptyState>
       ) : (
-        <div className="stack">
+        <div className="flex flex-col gap-6">
           {q.data.map((p) => (
             <ProductSettings key={p.slug} product={p} />
           ))}
@@ -106,21 +106,20 @@ function CreateProduct({ onClose }: { onClose: () => void }) {
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={m.isPending}>
+          <Button onClick={onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button className="btn btn-primary" form="new-product" type="submit" disabled={m.isPending}>
-            {m.isPending ? 'Creating…' : 'Create product'}
-          </button>
+          </Button>
+          <Button variant="primary" form="new-product" type="submit" busy={m.isPending}>
+            Create product
+          </Button>
         </>
       }
     >
-      <form id="new-product" className="stack" onSubmit={submit} noValidate>
-        <div className="field">
-          <label htmlFor="np-name">Name</label>
-          <input
+      <form id="new-product" className="flex flex-col gap-4" onSubmit={submit} noValidate>
+        <Field label="Name" htmlFor="np-name">
+          <Input
             id="np-name"
-            className="input"
+            className={controlClass}
             value={name}
             placeholder="Acme Thermostat"
             onChange={(e) => {
@@ -129,27 +128,25 @@ function CreateProduct({ onClose }: { onClose: () => void }) {
               setName(n)
             }}
           />
-        </div>
-        <div className="field">
-          <label htmlFor="np-slug">Slug</label>
-          <input
+        </Field>
+        <Field
+          label="Slug"
+          htmlFor="np-slug"
+          error={touched && !ok ? 'Lowercase letters, digits and dashes; starts with a letter or digit.' : undefined}
+          hint={`Used in client URLs: /v1/${slug || 'slug'}/stable/manifest.json. It can’t change.`}
+        >
+          <Input
             id="np-slug"
-            className="input mono"
+            className={`${controlClass} font-mono`}
             value={slug}
             aria-invalid={touched && !ok}
             placeholder="acme-thermostat"
             onChange={(e) => setSlug(e.target.value)}
           />
-          {touched && !ok ? (
-            <span className="field-error">Lowercase letters, digits and dashes; starts with a letter or digit.</span>
-          ) : (
-            <span className="hint">Used in client URLs: /v1/{slug || 'slug'}/stable/manifest.json. It can’t change.</span>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="np-desc">Description</label>
-          <textarea id="np-desc" className="textarea" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </div>
+        </Field>
+        <Field label="Description" htmlFor="np-desc">
+          <Textarea id="np-desc" className={controlClass} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
         <ErrorAlert error={m.error} />
       </form>
     </Dialog>
@@ -193,93 +190,90 @@ function ProductSettings({ product: p }: { product: Product }) {
   })
 
   return (
-    <section className="panel" aria-label={p.name}>
-      <div className="panel-head">
-        <div>
-          <h2>{p.name}</h2>
-          <span className="mono small muted">{p.slug}</span>
-        </div>
-        <button className="btn btn-sm btn-danger-outline" onClick={() => (del.reset(), setConfirm({ kind: 'product' }))}>
-          <IconTrash /> Delete
-        </button>
-      </div>
-      <div className="panel-body stack">
+    <Panel
+      title={p.name}
+      note={<Mono>{p.slug}</Mono>}
+      actions={
+        <Button small variant="danger" icon={Trash2} onClick={() => (del.reset(), setConfirm({ kind: 'product' }))}>
+          Delete
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-6">
         <form
-          className="form-grid"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault()
             save.mutate()
           }}
         >
-          <div className="field">
-            <label htmlFor={`name-${p.slug}`}>Name</label>
-            <input id={`name-${p.slug}`} className="input" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor={`desc-${p.slug}`}>Description</label>
-            <input id={`desc-${p.slug}`} className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
+          <Field label="Name" htmlFor={`name-${p.slug}`}>
+            <Input id={`name-${p.slug}`} className={controlClass} value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="Description" htmlFor={`desc-${p.slug}`}>
+            <Input id={`desc-${p.slug}`} className={controlClass} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
           {(dirty || save.error) && (
-            <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
-              <div className="grow">
+            <div className="flex flex-wrap items-center justify-end gap-3 sm:col-span-2">
+              <div className="min-w-0 flex-1">
                 <ErrorAlert error={save.error} />
               </div>
-              <button className="btn btn-primary btn-sm" type="submit" disabled={!dirty || save.isPending}>
-                {save.isPending ? 'Saving…' : 'Save'}
-              </button>
+              <Button small variant="primary" type="submit" icon={Save} disabled={!dirty} busy={save.isPending}>
+                Save
+              </Button>
             </div>
           )}
         </form>
 
-        <div className="stack-sm">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h3>Channels</h3>
-            <button className="btn btn-sm" onClick={() => setAdding(true)}>
-              <IconPlus /> Add channel
-            </button>
-          </div>
+        <div className="flex flex-col gap-3">
+          <SectionHead
+            title="Channels"
+            actions={
+              <Button small icon={Plus} onClick={() => setAdding(true)}>
+                Add channel
+              </Button>
+            }
+          />
           {channels.isPending ? (
             <LoadingRows cols={3} rows={2} />
           ) : channels.error ? (
             <ErrorAlert error={channels.error} />
           ) : channels.data.length === 0 ? (
-            <p className="muted">No channels.</p>
+            <Muted>No channels.</Muted>
           ) : (
-            <div className="table-wrap panel">
-              <table className="table stackable">
-                <thead>
-                  <tr>
-                    <th>Channel</th>
-                    <th>Current release</th>
-                    <th className="num">
+            <div className="overflow-hidden rounded-lg border">
+              <DataTable
+                caption={`Channels of ${p.name}`}
+                head={
+                  <>
+                    <Th>Channel</Th>
+                    <Th>Current release</Th>
+                    <Th numeric>
                       <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {channels.data.map((c) => (
-                    <tr key={c.slug}>
-                      <td className="primary-cell" data-label="Channel">
-                        {c.name || c.slug} <span className="mono small muted">{c.slug}</span>
-                      </td>
-                      <td data-label="Current">
-                        {c.current ? <code>{c.current.version}</code> : <span className="muted">empty</span>}
-                      </td>
-                      <td className="num" data-label="">
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          disabled={!!c.current}
-                          title={c.current ? 'Only an empty channel can be deleted' : `Delete ${c.slug}`}
-                          aria-label={`Delete channel ${c.slug}`}
-                          onClick={() => (del.reset(), setConfirm({ kind: 'channel', channel: c }))}
-                        >
-                          <IconTrash />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </Th>
+                  </>
+                }
+              >
+                {channels.data.map((c) => (
+                  <Row key={c.slug}>
+                    <Td className="font-medium">
+                      {c.name || c.slug} <Mono className="ms-1 text-xs text-muted-foreground">{c.slug}</Mono>
+                    </Td>
+                    <Td label="Current">{c.current ? <Mono>{c.current.version}</Mono> : <Muted>empty</Muted>}</Td>
+                    <Td numeric className="py-1.5">
+                      <IconButton
+                        small
+                        icon={Trash2}
+                        className="hover:text-destructive"
+                        disabled={!!c.current}
+                        title={c.current ? 'Only an empty channel can be deleted' : `Delete ${c.slug}`}
+                        label={`Delete channel ${c.slug}`}
+                        onClick={() => (del.reset(), setConfirm({ kind: 'channel', channel: c }))}
+                      />
+                    </Td>
+                  </Row>
+                ))}
+              </DataTable>
             </div>
           )}
         </div>
@@ -290,6 +284,8 @@ function ProductSettings({ product: p }: { product: Product }) {
       {adding && <AddChannel product={p.slug} onClose={() => setAdding(false)} />}
       {confirm && (
         <Dialog
+          alert
+          tone="danger"
           title={confirm.kind === 'product' ? `Delete ${p.slug}?` : `Delete channel ${confirm.channel.slug}?`}
           description={
             confirm.kind === 'product'
@@ -300,19 +296,19 @@ function ProductSettings({ product: p }: { product: Product }) {
           busy={del.isPending}
           footer={
             <>
-              <button className="btn" onClick={() => setConfirm(null)} disabled={del.isPending}>
+              <Button onClick={() => setConfirm(null)} disabled={del.isPending} data-autofocus>
                 Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => del.mutate()} disabled={del.isPending}>
-                {del.isPending ? 'Deleting…' : 'Delete'}
-              </button>
+              </Button>
+              <Button variant="danger-solid" onClick={() => del.mutate()} busy={del.isPending}>
+                Delete
+              </Button>
             </>
           }
         >
-          <ErrorAlert error={del.error} />
+          {del.error ? <ErrorAlert error={del.error} /> : null}
         </Dialog>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -336,18 +332,18 @@ function AddChannel({ product, onClose }: { product: string; onClose: () => void
       busy={m.isPending}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={m.isPending}>
+          <Button onClick={onClose} disabled={m.isPending}>
             Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" form="add-channel" disabled={m.isPending}>
-            {m.isPending ? 'Adding…' : 'Add channel'}
-          </button>
+          </Button>
+          <Button variant="primary" type="submit" form="add-channel" busy={m.isPending}>
+            Add channel
+          </Button>
         </>
       }
     >
       <form
         id="add-channel"
-        className="stack"
+        className="flex flex-col gap-4"
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
@@ -355,22 +351,19 @@ function AddChannel({ product, onClose }: { product: string; onClose: () => void
           if (ok) m.mutate()
         }}
       >
-        <div className="field">
-          <label htmlFor="ac-slug">Slug</label>
-          <input
+        <Field label="Slug" htmlFor="ac-slug" error={touched && !ok ? 'Lowercase letters, digits and dashes.' : undefined}>
+          <Input
             id="ac-slug"
-            className="input mono"
+            className={`${controlClass} font-mono`}
             value={slug}
             placeholder="nightly"
             aria-invalid={touched && !ok}
             onChange={(e) => setSlug(e.target.value)}
           />
-          {touched && !ok && <span className="field-error">Lowercase letters, digits and dashes.</span>}
-        </div>
-        <div className="field">
-          <label htmlFor="ac-name">Name</label>
-          <input id="ac-name" className="input" value={name} placeholder="Nightly" onChange={(e) => setName(e.target.value)} />
-        </div>
+        </Field>
+        <Field label="Name" htmlFor="ac-name">
+          <Input id="ac-name" className={controlClass} value={name} placeholder="Nightly" onChange={(e) => setName(e.target.value)} />
+        </Field>
         <ErrorAlert error={m.error} />
       </form>
     </Dialog>

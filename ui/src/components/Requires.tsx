@@ -3,7 +3,9 @@
 // `requires` (§2): free string keys and values that Hangar stores, shows and returns but
 // never interprets, e.g. {"hw": ">=B", "os": ">=14.0"}. Each client checks it itself.
 import type { Requires } from '../api/types'
-import { IconPlus, IconX } from './Icons'
+import { Plus, X } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Badge, Button, FieldError, Hint, IconButton, Muted, controlClass } from './kit'
 
 export type Row = { key: string; value: string }
 
@@ -26,57 +28,50 @@ export function RequiresEditor({ rows, onChange, readOnly }: { rows: Row[]; onCh
   const set = (i: number, patch: Partial<Row>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const err = rowsError(rows)
   return (
-    <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-      <legend className="label" style={{ padding: 0, marginBottom: '0.35rem' }}>
-        Requires (optional)
-      </legend>
-      {rows.length === 0 && readOnly && <span className="muted">Nothing</span>}
-      <div className="stack-sm">
-        {rows.map((r, i) => (
-          <div className="kv-row" key={i}>
-            <input
-              className="input mono"
-              aria-label={`Requirement ${i + 1} key`}
-              placeholder="key, e.g. os"
-              value={r.key}
-              readOnly={readOnly}
-              onChange={(e) => set(i, { key: e.target.value })}
-            />
-            <input
-              className="input mono"
-              aria-label={`Requirement ${i + 1} value`}
-              placeholder="value, e.g. >=14.0"
-              value={r.value}
-              readOnly={readOnly}
-              onChange={(e) => set(i, { value: e.target.value })}
-            />
-            {!readOnly && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                aria-label={`Remove requirement ${r.key || i + 1}`}
-                onClick={() => onChange(rows.filter((_, j) => j !== i))}
-              >
-                <IconX />
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+      <legend className="mb-1.5 p-0 text-sm font-semibold">Requires (optional)</legend>
+      {rows.length === 0 && readOnly && <Muted>Nothing</Muted>}
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {rows.map((r, i) => (
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2" key={i}>
+              <Input
+                className={`${controlClass} font-mono`}
+                aria-label={`Requirement ${i + 1} key`}
+                placeholder="key, e.g. os"
+                value={r.key}
+                readOnly={readOnly}
+                onChange={(e) => set(i, { key: e.target.value })}
+              />
+              <Input
+                className={`${controlClass} font-mono`}
+                aria-label={`Requirement ${i + 1} value`}
+                placeholder="value, e.g. >=14.0"
+                value={r.value}
+                readOnly={readOnly}
+                onChange={(e) => set(i, { value: e.target.value })}
+              />
+              {!readOnly && (
+                <IconButton icon={X} label={`Remove requirement ${r.key || i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {!readOnly && (
         <div>
-          <button type="button" className="btn btn-sm" onClick={() => onChange([...rows, { key: '', value: '' }])}>
-            <IconPlus /> Add requirement
-          </button>
+          <Button small icon={Plus} onClick={() => onChange([...rows, { key: '', value: '' }])}>
+            Add requirement
+          </Button>
         </div>
       )}
       {err ? (
-        <span className="field-error">{err}</span>
+        <FieldError>{err}</FieldError>
       ) : (
-        <span className="hint">
-          Free keys and values that clients check themselves, like <code>os</code> → <code>&gt;=14.0</code>. Hangar
-          stores and returns them but never interprets them.
-        </span>
+        <Hint>
+          Free keys and values that clients check themselves, like <code>os</code> → <code>&gt;=14.0</code>. Hangar stores and returns them but
+          never interprets them.
+        </Hint>
       )}
     </fieldset>
   )
@@ -84,13 +79,13 @@ export function RequiresEditor({ rows, onChange, readOnly }: { rows: Row[]; onCh
 
 export function RequiresView({ requires }: { requires: Requires }) {
   const entries = Object.entries(requires)
-  if (!entries.length) return <span className="muted">Nothing</span>
+  if (!entries.length) return <Muted>Nothing</Muted>
   return (
-    <span className="chips">
+    <span className="inline-flex flex-wrap gap-1">
       {entries.map(([k, v]) => (
-        <code key={k} className="badge" title={`${k} ${v}`}>
+        <Badge key={k} tone="neutral" mono title={`${k} ${v}`}>
           {k} {v}
-        </code>
+        </Badge>
       ))}
     </span>
   )

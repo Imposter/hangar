@@ -17,7 +17,8 @@ describe('yank', () => {
     await user.type(within(dialog).getByLabelText('Reason (required)'), 'Drains the battery overnight')
     await user.click(within(dialog).getByRole('button', { name: 'Continue' }))
 
-    dialog = screen.getByRole('dialog', { name: 'Yank 0.3.0-beta.2?' })
+    // The confirmation is an alert dialog: a click outside doesn't dismiss it.
+    dialog = screen.getByRole('alertdialog', { name: 'Yank 0.3.0-beta.2?' })
     expect(within(dialog).getByText(/removed from beta/)).toBeInTheDocument()
     expect(product().releases.find((r) => r.version === '0.3.0-beta.2')!.state).toBe('published')
     await user.click(within(dialog).getByRole('button', { name: 'Yank 0.3.0-beta.2' }))

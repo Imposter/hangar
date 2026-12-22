@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from 'react'
-import { IconCheck, IconCopy } from './Icons'
+import { Check, Copy } from 'lucide-react'
+import { IconButton } from './kit'
 
 export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false)
@@ -10,11 +11,11 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
     return () => clearTimeout(t)
   }, [copied])
   return (
-    <button
-      type="button"
-      className="btn btn-ghost btn-sm"
-      aria-label={copied ? 'Copied' : label}
-      title={copied ? 'Copied' : label}
+    <IconButton
+      small
+      icon={copied ? Check : Copy}
+      label={copied ? 'Copied' : label}
+      className={copied ? 'text-success-foreground hover:text-success-foreground' : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value)
@@ -33,8 +34,6 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
           }
         }
       }}
-    >
-      {copied ? <IconCheck /> : <IconCopy />}
-    </button>
+    />
   )
 }

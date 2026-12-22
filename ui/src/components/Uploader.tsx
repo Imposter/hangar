@@ -11,7 +11,10 @@ import { uploadArtifact } from '../api/upload'
 import { hashFile } from '../hash/hashFile'
 import { bytes, guessPlatform, guessRole } from '../lib/format'
 import { ApiError } from '../api/client'
-import { IconUpload, IconX } from './Icons'
+import { RotateCw, Upload, X } from 'lucide-react'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { cn } from '@/lib/cn'
+import { Badge, Button, FieldError, IconButton, controlClass } from './kit'
 
 type Phase = 'ready' | 'queued' | 'hashing' | 'uploading' | 'done' | 'error'
 interface Item {
@@ -124,9 +127,14 @@ export function Uploader({
   const blocked = ready.some(conflict)
 
   return (
-    <div className="stack-sm">
+    <div className="flex flex-col gap-3">
       <div
-        className="dropzone"
+        className={cn(
+          'flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-border-strong bg-surface-sunken px-6 py-7 text-center text-soft-foreground transition-colors outline-none',
+          'hover:border-primary/60 hover:bg-bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          'data-[over=true]:border-primary data-[over=true]:bg-bg-accent',
+          'aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:border-border-strong aria-disabled:hover:bg-surface-sunken',
+        )}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
@@ -147,11 +155,13 @@ export function Uploader({
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
       >
-        <IconUpload />
-        <span>
-          <strong>Drop files here</strong> or click to choose
+        <span className="mb-1 inline-flex size-10 items-center justify-center rounded-full bg-card text-primary shadow-panel">
+          <Upload className="size-5" aria-hidden="true" />
         </span>
-        <span className="small">
+        <span className="text-foreground">
+          <strong className="font-semibold">Drop files here</strong> or click to choose
+        </span>
+        <span className="text-[0.8125rem] text-muted-foreground">
           One installable file per platform, plus any extra files (symbols, checksums) you want to keep.
         </span>
         <input
@@ -167,20 +177,24 @@ export function Uploader({
         />
       </div>
       {items.length > 0 && (
-        <ul className="uploads panel" aria-label="Uploads">
+        <ul className="m-0 flex list-none flex-col divide-y divide-border-subtle rounded-xl border bg-card p-0" aria-label="Uploads">
           {items.map((it) => {
             const editable = it.phase === 'ready' || it.phase === 'error'
             const clash = editable && conflict(it)
             return (
-              <li key={it.id} data-testid="upload-item">
-                <div className="artifact-line">
-                  <span className="artifact-name">{it.file.name}</span>
-                  <span className="muted small">{bytes(it.file.size)}</span>
-                  {artifacts.some((a) => a.name === it.file.name) && it.phase !== 'done' && (
-                    <span className="badge badge-warning">replaces</span>
-                  )}
-                  <span className="grow" />
-                  <span className={`small ${it.phase === 'error' ? 'field-error' : 'muted'}`} aria-live="polite">
+              <li key={it.id} data-testid="upload-item" className="flex flex-col gap-2.5 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="min-w-0 font-medium break-all">{it.file.name}</span>
+                  <span className="text-[0.8125rem] text-muted-foreground tabular-nums">{bytes(it.file.size)}</span>
+                  {artifacts.some((a) => a.name === it.file.name) && it.phase !== 'done' && <Badge tone="warning">replaces</Badge>}
+                  <span className="flex-1" />
+                  <span
+                    className={cn(
+                      'text-[0.8125rem] tabular-nums',
+                      it.phase === 'error' ? 'text-destructive' : it.phase === 'done' ? 'text-success-foreground' : 'text-muted-foreground',
+                    )}
+                    aria-live="polite"
+                  >
                     {it.phase === 'ready' && 'Ready'}
                     {it.phase === 'queued' && 'Waiting…'}
                     {it.phase === 'hashing' && `Hashing ${Math.round(it.progress * 100)}%`}
@@ -189,33 +203,32 @@ export function Uploader({
                     {it.phase === 'error' && 'Failed'}
                   </span>
                   {editable && (
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      aria-label={`Remove ${it.file.name} from the list`}
+                    <IconButton
+                      small
+                      icon={X}
+                      label={`Remove ${it.file.name} from the list`}
                       onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}
-                    >
-                      <IconX />
-                    </button>
+                    />
                   )}
                 </div>
-                <div className="upload-controls">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="sr-only" htmlFor={`pl-${it.id}`}>
                     Platform for {it.file.name}
                   </label>
-                  <select
+                  <NativeSelect
                     id={`pl-${it.id}`}
-                    className="select"
+                    className={cn(controlClass, 'h-8 font-mono text-[0.8125rem]')}
                     value={it.platform}
                     disabled={!editable}
                     onChange={(e) => update(it.id, { platform: e.target.value })}
                   >
                     {slugs.map((s) => (
-                      <option key={s} value={s}>
+                      <NativeSelectOption key={s} value={s}>
                         {s}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                  <span className="seg" role="group" aria-label={`Role of ${it.file.name}`}>
+                  </NativeSelect>
+                  <span className="inline-flex h-8 rounded-md border bg-surface-sunken p-0.5" role="group" aria-label={`Role of ${it.file.name}`}>
                     {(['installable', 'extra'] as const).map((r) => (
                       <button
                         key={r}
@@ -223,30 +236,38 @@ export function Uploader({
                         aria-pressed={it.role === r}
                         disabled={!editable}
                         onClick={() => update(it.id, { role: r })}
+                        className="rounded-[5px] px-2.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
                       >
                         {r === 'installable' ? 'Installable' : 'Extra'}
                       </button>
                     ))}
                   </span>
                   {clash && (
-                    <span className="field-error small" role="alert">
+                    <span className="text-[0.8125rem] text-destructive" role="alert">
                       {it.platform} already has an installable file. Mark one as extra, or pick another platform.
                     </span>
                   )}
                 </div>
                 {(it.phase === 'hashing' || it.phase === 'uploading') && (
-                  <progress
-                    max={1}
-                    value={it.progress}
+                  <div
+                    className="h-1.5 overflow-hidden rounded-full bg-neutral"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(it.progress * 100)}
                     aria-label={`${it.phase === 'hashing' ? 'Hashing' : 'Uploading'} ${it.file.name}`}
-                  />
+                  >
+                    <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(it.progress * 100)}%` }} />
+                  </div>
                 )}
                 {it.error && (
-                  <div className="row">
-                    <span className="field-error grow">{it.error}</span>
-                    <button className="btn btn-sm" disabled={clash} onClick={() => start(it)}>
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <FieldError>{it.error}</FieldError>
+                    </span>
+                    <Button small icon={RotateCw} disabled={clash} onClick={() => start(it)}>
                       Retry
-                    </button>
+                    </Button>
                   </div>
                 )}
               </li>
@@ -255,10 +276,10 @@ export function Uploader({
         </ul>
       )}
       {ready.length > 0 && (
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn btn-primary" onClick={() => ready.forEach(start)} disabled={blocked || disabled}>
-            <IconUpload /> Upload {ready.length === 1 ? 'file' : `${ready.length} files`}
-          </button>
+        <div className="flex justify-end">
+          <Button variant="primary" icon={Upload} onClick={() => ready.forEach(start)} disabled={blocked || disabled}>
+            Upload {ready.length === 1 ? 'file' : `${ready.length} files`}
+          </Button>
         </div>
       )}
     </div>

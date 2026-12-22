@@ -5,7 +5,8 @@
 // and files only while it's a draft (§8 PATCH rules), then Publish.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { Eye, FileText, Lock, Save, Send, Trash2 } from 'lucide-react'
 import { api } from '../api/client'
 import { keys, useInvalidateProduct, usePlatforms, useRelease } from '../api/queries'
 import type { Artifact, Release } from '../api/types'
@@ -17,45 +18,19 @@ import { Dialog } from '../components/Dialog'
 import { NotesEditor } from '../components/NotesEditor'
 import { fromRows, RequiresEditor, rowsError, toRows, type Row } from '../components/Requires'
 import { PublishDialog } from '../components/PublishDialog'
-import { Empty, ErrorAlert, ErrorState, Skeleton } from '../components/States'
-import { IconLock } from '../components/Icons'
+import { ErrorAlert, ErrorState } from '../components/States'
 import { useToast } from '../components/Toasts'
 import { Uploader } from '../components/Uploader'
 import { isValid } from '../lib/semver'
+import { Button, ButtonLink, EmptyState, Field, Muted, PageHeader, Panel, controlClass } from '../components/kit'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 
 function NoPermission({ product }: { product: string }) {
   return (
-    <div className="panel">
-      <Empty
-        icon={<IconLock />}
-        title="Publishers only"
-        actions={
-          <Link className="btn" to={`/p/${encodeURIComponent(product)}`}>
-            Back to {product}
-          </Link>
-        }
-      >
-        Creating and editing releases needs the publisher role. Ask an administrator if you need it.
-      </Empty>
-    </div>
-  )
-}
-
-function Crumbs({ product, version }: { product: string; version?: string }) {
-  const base = `/p/${encodeURIComponent(product)}`
-  return (
-    <div className="crumbs">
-      <Link to="/">Products</Link>
-      <span>/</span>
-      <Link to={base}>{product}</Link>
-      <span>/</span>
-      {version && (
-        <>
-          <Link to={`${base}/releases/${encodeURIComponent(version)}`}>{version}</Link>
-          <span>/</span>
-        </>
-      )}
-    </div>
+    <EmptyState icon={Lock} title="Publishers only" actions={<ButtonLink to={`/p/${encodeURIComponent(product)}`}>Back to {product}</ButtonLink>}>
+      Creating and editing releases needs the publisher role. Ask an administrator if you need it.
+    </EmptyState>
   )
 }
 
@@ -85,48 +60,38 @@ export function NewRelease() {
   }
 
   return (
-    <form onSubmit={submit} noValidate>
-      <div className="page-head">
-        <div>
-          <Crumbs product={product} />
-          <h1>New release</h1>
-          <p className="muted">Creates a draft. You upload its files next, then publish.</p>
-        </div>
-      </div>
-      <div className="stack">
-        <section className="panel panel-body stack">
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="version">Version</label>
-              <input
-                id="version"
-                className="input mono"
-                value={version}
-                placeholder="1.4.0 or 1.4.0-beta.1"
-                autoComplete="off"
-                aria-invalid={touched && !vOk}
-                onChange={(e) => setVersion(e.target.value)}
-                onBlur={() => setTouched(true)}
-              />
-              {touched && !vOk ? (
-                <span className="field-error">Use a semantic version, like 1.4.0 or 1.4.0-beta.1.</span>
-              ) : (
-                <span className="hint">Semantic version. Build metadata (+…) is kept but ignored for ordering.</span>
-              )}
-            </div>
-          </div>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      <PageHeader title="New release" subtitle="Creates a draft. You upload its files next, then publish." />
+      <Panel title="Release" label="Release">
+        <div className="flex flex-col gap-5">
+          <Field
+            label="Version"
+            htmlFor="version"
+            className="max-w-sm"
+            error={touched && !vOk ? 'Use a semantic version, like 1.4.0 or 1.4.0-beta.1.' : undefined}
+            hint="Semantic version. Build metadata (+…) is kept but ignored for ordering."
+          >
+            <Input
+              id="version"
+              className={`${controlClass} font-mono`}
+              value={version}
+              placeholder="1.4.0 or 1.4.0-beta.1"
+              autoComplete="off"
+              aria-invalid={touched && !vOk}
+              onChange={(e) => setVersion(e.target.value)}
+              onBlur={() => setTouched(true)}
+            />
+          </Field>
           <RequiresEditor rows={rows} onChange={setRows} />
           <NotesEditor value={notes} onChange={setNotes} />
-        </section>
-        <ErrorAlert error={m.error} />
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Link className="btn" to={`/p/${encodeURIComponent(product)}`}>
-            Cancel
-          </Link>
-          <button className="btn btn-primary" type="submit" disabled={m.isPending}>
-            {m.isPending ? 'Creating…' : 'Create draft'}
-          </button>
         </div>
+      </Panel>
+      <ErrorAlert error={m.error} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <ButtonLink to={`/p/${encodeURIComponent(product)}`}>Cancel</ButtonLink>
+        <Button variant="primary" type="submit" busy={m.isPending}>
+          Create draft
+        </Button>
       </div>
     </form>
   )
@@ -139,22 +104,16 @@ export function EditRelease() {
   if (!can.publish(me)) return <NoPermission product={product} />
   if (q.isPending) {
     return (
-      <div className="stack" aria-busy="true" aria-label="Loading release">
-        <Skeleton width="30%" height="1.8rem" />
-        <div className="panel panel-body stack-sm">
-          <Skeleton width="100%" height="2.2rem" />
-          <Skeleton width="100%" height="12rem" />
+      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading release">
+        <Skeleton className="h-8 w-1/3" />
+        <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-panel">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-48 w-full" />
         </div>
       </div>
     )
   }
-  if (q.error) {
-    return (
-      <div className="panel">
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      </div>
-    )
-  }
+  if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />
   return <Editor key={q.data.version} product={product} release={q.data} />
 }
 
@@ -228,98 +187,81 @@ function Editor({ product, release: r }: { product: string; release: Release }) 
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <Crumbs product={product} version={draft ? undefined : r.version} />
-          <div className="row">
-            <h1>
-              {draft ? 'Edit draft ' : 'Edit notes of '}
-              <span className="mono">{r.version}</span>
-            </h1>
-            <StateBadge state={r.state} />
-          </div>
-          {!draft && <p className="muted">Published releases are frozen; only the notes can change.</p>}
-        </div>
-        <div className="row">
-          {draft && (
-            <button className="btn btn-danger-outline" onClick={() => setDialog('delete')}>
+      <PageHeader
+        title={
+          <>
+            {draft ? 'Edit draft ' : 'Edit notes of '}
+            <span className="font-mono">{r.version}</span>
+          </>
+        }
+        badges={<StateBadge state={r.state} />}
+        subtitle={draft ? 'Upload the files, check the notes, then publish.' : 'Published releases are frozen; only the notes can change.'}
+        actions={
+          draft ? (
+            <Button variant="danger" icon={Trash2} onClick={() => setDialog('delete')}>
               Delete draft
-            </button>
-          )}
-          {!draft && (
-            <Link className="btn" to={releaseUrl}>
+            </Button>
+          ) : (
+            <ButtonLink to={releaseUrl} icon={Eye}>
               View release
-            </Link>
-          )}
-        </div>
-      </div>
+            </ButtonLink>
+          )
+        }
+      />
 
-      <div className="stack">
-        <section className="panel panel-body stack" aria-label="Details">
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="version">Version</label>
-              <input id="version" className="input mono" value={r.version} readOnly />
-            </div>
-          </div>
+      <Panel title="Details" label="Details">
+        <div className="flex flex-col gap-5">
+          <Field label="Version" htmlFor="version" className="max-w-sm">
+            <Input id="version" className={`${controlClass} font-mono`} value={r.version} readOnly />
+          </Field>
           <RequiresEditor rows={rows} onChange={setRows} readOnly={!draft} />
           <NotesEditor value={notes} onChange={setNotes} />
           <ErrorAlert error={save.error} />
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            {dirty && <span className="muted small">Unsaved changes</span>}
-            <button className="btn" onClick={() => save.mutate()} disabled={!dirty || !!reqError || save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save'}
-            </button>
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-4">
+            {dirty && <Muted className="text-[0.8125rem]">Unsaved changes</Muted>}
+            <Button icon={Save} onClick={() => save.mutate()} disabled={!dirty || !!reqError} busy={save.isPending}>
+              Save
+            </Button>
           </div>
-        </section>
+        </div>
+      </Panel>
 
-        <section className="panel" aria-labelledby="art-h">
-          <div className="panel-head">
-            <h2 id="art-h">Files</h2>
-            <span className="muted small">
-              {platformsWith.length
-                ? `Installable on ${platformsWith.join(', ')}.`
-                : 'Needs at least one installable file to publish.'}
-            </span>
-          </div>
-          {r.artifacts.length > 0 ? (
-            <ArtifactList
-              artifacts={r.artifacts}
-              published={r.state === 'published'}
-              onDelete={draft ? (a) => removeArtifact.mutate(a) : undefined}
-              deleting={removing}
-            />
-          ) : (
-            !draft && <Empty title="No files" />
-          )}
-          {removeArtifact.error && (
-            <div className="panel-body">
-              <ErrorAlert error={removeArtifact.error} />
-            </div>
-          )}
-          {draft && (
-            <div className="panel-body">
-              <Uploader
-                product={product}
-                version={r.version}
-                artifacts={r.artifacts}
-                platforms={platforms.data ?? []}
-                onUploaded={refresh}
-              />
-              {platforms.error && <ErrorAlert error={platforms.error} />}
-            </div>
-          )}
-        </section>
-
-        {draft && (
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            {dirty && <span className="muted small">Save your notes before publishing.</span>}
-            <button className="btn btn-primary btn-lg" onClick={() => setDialog('publish')} disabled={dirty}>
-              Publish…
-            </button>
+      <Panel
+        title="Files"
+        flush
+        note={platformsWith.length ? `Installable on ${platformsWith.join(', ')}.` : 'Needs at least one installable file to publish.'}
+      >
+        {r.artifacts.length > 0 ? (
+          <ArtifactList
+            artifacts={r.artifacts}
+            published={r.state === 'published'}
+            onDelete={draft ? (a) => removeArtifact.mutate(a) : undefined}
+            deleting={removing}
+          />
+        ) : (
+          !draft && <EmptyState icon={FileText} dashed={false} title="No files" />
+        )}
+        {removeArtifact.error && (
+          <div className="p-4">
+            <ErrorAlert error={removeArtifact.error} />
           </div>
         )}
-      </div>
+        {draft && (
+          <div className="flex flex-col gap-3 border-t border-border-subtle p-4 first:border-t-0">
+            <Uploader product={product} version={r.version} artifacts={r.artifacts} platforms={platforms.data ?? []} onUploaded={refresh} />
+            {platforms.error && <ErrorAlert error={platforms.error} />}
+          </div>
+        )}
+      </Panel>
+
+      {draft && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {dirty && <Muted className="text-[0.8125rem]">Save your notes before publishing.</Muted>}
+          <Button variant="primary" icon={Send} className="h-10 px-5" onClick={() => setDialog('publish')} disabled={dirty}>
+            Publish…
+          </Button>
+        </div>
+      )}
 
       {dialog === 'publish' && (
         <PublishDialog
@@ -334,22 +276,24 @@ function Editor({ product, release: r }: { product: string; release: Release }) 
       )}
       {dialog === 'delete' && (
         <Dialog
+          alert
+          tone="danger"
           title={`Delete draft ${r.version}?`}
           description="The draft and its uploaded artifacts are removed. This can’t be undone."
           onClose={() => setDialog(null)}
           busy={del.isPending}
           footer={
             <>
-              <button className="btn" onClick={() => setDialog(null)} disabled={del.isPending}>
+              <Button onClick={() => setDialog(null)} disabled={del.isPending} data-autofocus>
                 Cancel
-              </button>
-              <button className="btn btn-danger" onClick={() => del.mutate()} disabled={del.isPending}>
-                {del.isPending ? 'Deleting…' : 'Delete draft'}
-              </button>
+              </Button>
+              <Button variant="danger-solid" onClick={() => del.mutate()} busy={del.isPending}>
+                Delete draft
+              </Button>
             </>
           }
         >
-          <ErrorAlert error={del.error} />
+          {del.error ? <ErrorAlert error={del.error} /> : null}
         </Dialog>
       )}
     </>

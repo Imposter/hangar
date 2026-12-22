@@ -15,7 +15,8 @@ import type { Channel, Release } from '../api/types'
 import { channelState, describeChannel } from './Rollout'
 import { Dialog } from './Dialog'
 import { ErrorAlert } from './States'
-import { IconAlert } from './Icons'
+import { Badge, Button, Field, Muted, Notice, controlClass } from './kit'
+import { Textarea } from '@/components/ui/textarea'
 
 const needsBase = (e: unknown) => e instanceof ApiError && e.status === 409 && e.code === 'rollout_needs_base'
 
@@ -62,33 +63,31 @@ export function YankDialog({ product, release, onClose }: { product: string; rel
         description="It is no longer offered to anyone, and its downloads now answer 410 Gone."
         onClose={onClose}
         footer={
-          <button className="btn btn-primary" onClick={onClose} data-autofocus>
+          <Button variant="primary" onClick={onClose} data-autofocus>
             Done
-          </button>
+          </Button>
         }
       >
         {fallbacks.length ? (
-          <div className="stack-sm" data-testid="yank-fallbacks">
-            <p className="label">Channels now serve</p>
-            <ul className="artifacts panel">
+          <div className="flex flex-col gap-2" data-testid="yank-fallbacks">
+            <p className="m-0 text-[0.8125rem] font-medium text-soft-foreground">Channels now serve</p>
+            <ul className="m-0 flex list-none flex-col divide-y divide-border-subtle rounded-lg border p-0">
               {fallbacks.map((f) => (
-                <li key={f.slug}>
-                  <div className="artifact-line">
-                    <span className="badge badge-primary">{f.slug}</span>
-                    {f.current ? (
-                      <span>
-                        now serves <code>{describeChannel(f)}</code>
-                      </span>
-                    ) : (
-                      <span className="muted">is now empty: no update is offered</span>
-                    )}
-                  </div>
+                <li key={f.slug} className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5">
+                  <Badge tone="primary">{f.slug}</Badge>
+                  {f.current ? (
+                    <span>
+                      now serves <code className="font-mono">{describeChannel(f)}</code>
+                    </span>
+                  ) : (
+                    <Muted>is now empty: no update is offered</Muted>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <p className="muted">It wasn’t current on any channel, so nothing else changed.</p>
+          <Muted>It wasn’t current on any channel, so nothing else changed.</Muted>
         )}
       </Dialog>
     )
@@ -97,68 +96,55 @@ export function YankDialog({ product, release, onClose }: { product: string; rel
   if (step === 'confirm') {
     return (
       <Dialog
+        alert
+        tone="danger"
         title={`Yank ${release.version}?`}
+        description="This can’t be undone. The release stays in the history but is never served again."
         onClose={onClose}
         busy={m.isPending}
         footer={
           <>
-            <button className="btn" onClick={() => setStep('reason')} disabled={m.isPending}>
+            <Button onClick={() => setStep('reason')} disabled={m.isPending} data-autofocus>
               Back
-            </button>
+            </Button>
             {needsBase(m.error) ? (
-              <button className="btn btn-danger" onClick={() => m.mutate(true)} disabled={m.isPending} data-autofocus>
-                {m.isPending ? 'Yanking…' : 'Roll the new release out to everyone instead'}
-              </button>
+              <Button variant="danger-solid" onClick={() => m.mutate(true)} busy={m.isPending}>
+                Roll the new release out to everyone instead
+              </Button>
             ) : (
-              <button className="btn btn-danger" onClick={() => m.mutate(false)} disabled={m.isPending} data-autofocus>
-                {m.isPending ? 'Yanking…' : `Yank ${release.version}`}
-              </button>
+              <Button variant="danger-solid" onClick={() => m.mutate(false)} busy={m.isPending}>
+                {`Yank ${release.version}`}
+              </Button>
             )}
           </>
         }
       >
-        <div className="alert alert-warning">
-          <IconAlert />
-          <div className="stack-sm">
-            <p>
-              <strong>This can’t be undone.</strong> The release stays in the history but is never served again.
-            </p>
-            {affected.length ? (
-              <p>
-                It will be removed from {affected.join(', ')}. A channel it is rolling out on goes back to its base; a
-                channel where it is the base falls back to the base before it, or becomes empty.
-              </p>
-            ) : (
-              <p>It isn’t current on any channel.</p>
-            )}
-          </div>
-        </div>
-        <div>
-          <p className="label">Reason</p>
-          <p className="soft">{reason.trim()}</p>
+        <p className="m-0 text-soft-foreground">
+          {affected.length
+            ? `It will be removed from ${affected.join(', ')}. A channel it is rolling out on goes back to its base; a channel where it is the base falls back to the base before it, or becomes empty.`
+            : 'It isn’t current on any channel.'}
+        </p>
+        <div className="rounded-lg border bg-surface-sunken px-3.5 py-2.5">
+          <p className="m-0 text-xs font-medium text-muted-foreground">Reason</p>
+          <p className="m-0 mt-0.5 whitespace-pre-wrap">{reason.trim()}</p>
         </div>
         {needsBase(m.error) ? (
-          <div className="alert alert-warning" role="alert" data-testid="rollout-needs-base">
-            <IconAlert />
-            <div className="stack-sm">
-              <p>
-                <strong>
-                  {release.version} is the only base under a rollout
-                  {rollingOver.length
-                    ? ` (${rollingOver.map((c) => `${channelState(c).rolling} on ${c.slug} at ${c.rollout_percent} %`).join(', ')})`
-                    : ''}
-                  .
-                </strong>{' '}
-                There is no earlier base to fall back to, so yanking it would leave the installs outside the rollout with
-                nothing.
-              </p>
-              <p>
-                You can roll the new release out to everyone instead: it reaches 100 % and becomes the base, and{' '}
-                {release.version} is yanked.
-              </p>
-              <p className="small muted">{(m.error as ApiError).message}</p>
-            </div>
-          </div>
+          <Notice tone="warning" role="alert" testId="rollout-needs-base">
+            <p className="m-0">
+              <strong className="font-semibold">
+                {release.version} is the only base under a rollout
+                {rollingOver.length
+                  ? ` (${rollingOver.map((c) => `${channelState(c).rolling} on ${c.slug} at ${c.rollout_percent} %`).join(', ')})`
+                  : ''}
+                .
+              </strong>{' '}
+              There is no earlier base to fall back to, so yanking it would leave the installs outside the rollout with nothing.
+            </p>
+            <p className="m-0">
+              You can roll the new release out to everyone instead: it reaches 100 % and becomes the base, and {release.version} is yanked.
+            </p>
+            <p className="m-0 font-mono text-xs opacity-90">{(m.error as ApiError).message}</p>
+          </Notice>
         ) : (
           <ErrorAlert error={m.error} />
         )}
@@ -173,42 +159,33 @@ export function YankDialog({ product, release, onClose }: { product: string; rel
       onClose={onClose}
       footer={
         <>
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="btn btn-danger"
-            onClick={() => (reasonOk ? setStep('confirm') : setTouched(true))}
-            aria-disabled={!reasonOk}
-          >
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="danger" onClick={() => (reasonOk ? setStep('confirm') : setTouched(true))} aria-disabled={!reasonOk}>
             Continue
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="field">
-        <label htmlFor="yank-reason">Reason (required)</label>
-        <textarea
+      <Field
+        label="Reason (required)"
+        htmlFor="yank-reason"
+        hintId="yank-reason-hint"
+        errorId="yank-reason-hint"
+        hint={touched && !reasonOk ? undefined : 'Stored with the release and in the audit log.'}
+        error={touched && !reasonOk ? 'Give a reason of at least 3 characters.' : undefined}
+      >
+        <Textarea
           id="yank-reason"
-          className="textarea"
+          className={controlClass}
           value={reason}
           rows={3}
           aria-invalid={touched && !reasonOk}
           aria-describedby="yank-reason-hint"
-          placeholder="e.g. Bricks rev A boards when Wi-Fi is off"
+          placeholder="e.g. Crashes on start when offline"
           onChange={(e) => setReason(e.target.value)}
           onBlur={() => setTouched(true)}
         />
-        {touched && !reasonOk ? (
-          <span id="yank-reason-hint" className="field-error">
-            Give a reason of at least 3 characters.
-          </span>
-        ) : (
-          <span id="yank-reason-hint" className="hint">
-            Stored with the release and in the audit log.
-          </span>
-        )}
-      </div>
+      </Field>
     </Dialog>
   )
 }

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: MIT
+// From shadcn/ui (MIT), as adapted in Gatehouse.
+import { cn } from "@/lib/cn"
+
+function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="skeleton"
+      className={cn("animate-pulse rounded-md bg-accent", className)}
+      {...props}
+    />
+  )
+}
+
+export { Skeleton }
