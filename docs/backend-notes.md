@@ -37,6 +37,10 @@ Everything in [the spec](spec.md) that the backend owns:
   - `hangar keygen --out key.pem`.
   - `hangar publish` (a token or client credentials; create, upload, publish, put on
     channels). It can be rerun after a failure.
+- Chunked uploads (spec section 8.1) are in `internal/server/chunked.go` and
+  `internal/db/uploads.go`. The fs store stages parts in `storage.staging_dir`. S3 uses
+  native multipart uploads (`storage.Multipart`). `hangar publish` uploads in parts above
+  `single_put_max`, and adapts the part size to about 20 s per part.
 
 The choices the spec leaves open are in [decisions.md](decisions.md).
 

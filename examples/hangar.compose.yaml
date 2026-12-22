@@ -16,6 +16,7 @@ storage:
     access_key_id: "hangar-demo-key"            # created by examples/silo/init.sh
     secret_access_key: "hangar-demo-secret-key"
     use_path_style: true
+  staging_dir: "/data/staging"                  # unused with s3; parts go to S3 multipart uploads
 
 auth:
   issuer: "http://localhost:8081"               # Gatehouse: examples/gatehouse/gatehouse.yaml

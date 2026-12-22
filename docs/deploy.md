@@ -54,8 +54,56 @@ updates.example.com {
 ```
 
 Some clients trust a single CA (a microcontroller, say), so check that the proxy's certificate chains to it. The
-proxy must allow request bodies as large as `limits.max_upload` (64 MiB by default), and
-should pass `Range` requests through.
+proxy should pass `Range` requests through.
+
+## Large uploads and proxies
+
+An artifact can be up to `limits.max_upload` (2 GiB by default; at most 5 GiB with S3).
+One request carries at most `limits.single_put_max` (95 MiB by default). Larger files go
+up in parts ([chunked uploads](spec.md#81-chunked-uploads)), and `hangar publish` switches
+to parts by itself. A part is 1 MiB (5 MiB with S3) to `limits.part_size_max` (32 MiB by
+default), and the uploader picks its size. `hangar publish` starts at 8 MiB and sizes each
+part from the measured speed so it takes about 20 seconds. If a part fails, it resumes from
+the last part the server has.
+
+Because parts adapt to the link, **no proxy timeout needs changing** as long as one part
+fits inside the proxy's request timeout. Your proxy needs these settings:
+
+- **Body size.** Allow at least `single_put_max` plus 1 MiB per request, which covers a form
+  upload's overhead. For nginx: `client_max_body_size 100m;` (the default is 1m). Caddy and
+  Traefik set no body limit by default.
+- **Cloudflare** rejects request bodies over 100 MB (on the Free and Pro plans), so keep
+  `single_put_max` and `part_size_max` under 95 MiB, as the defaults are. It also drops
+  a request with no answer after about 100 seconds.
+- **Traefik v3** has an entrypoint `respondingTimeouts.readTimeout` of 60 s by default, and
+  it covers the whole request body. At about 20 s per part, that leaves room. For bigger
+  parts on fast links, raise it on the entrypoint (`0` turns it off):
+
+  ```yaml
+  entryPoints:
+    websecure:
+      address: ":443"
+      transport:
+        respondingTimeouts:
+          readTimeout: 10m
+  ```
+
+- **nginx** buffers request bodies to disk by default. `proxy_request_buffering off;`
+  streams them to Hangar instead. `proxy_read_timeout` (60 s) and `client_body_timeout`
+  (60 s between reads) are fine at the default part sizes.
+
+Hangar sets its own deadlines per request. An ordinary request gets two minutes, and an
+upload gets an hour. A download moves its deadline on with every write, so a large
+artifact streams for as long as the client keeps reading.
+
+**Disk space.** With the fs store, parts are written to `storage.staging_dir`, which is
+`staging` next to the objects folder (`/data/staging` in the container). The finished
+file is renamed into the store, so keep both folders on one filesystem. Hangar won't start
+an upload unless the staging disk has the file's size plus 256 MiB free. Otherwise it
+answers 507. With S3, parts go straight into an S3 multipart upload and use no local disk.
+Don't point `staging_dir` at `/tmp`, which is a small tmpfs in the container. Uploads
+left unfinished are dropped `limits.upload_ttl` (24 h) after their last part, along with
+their parts.
 
 ## Health and metrics
 

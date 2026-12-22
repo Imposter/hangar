@@ -43,7 +43,10 @@ storage:
     # secret_access_key_file: /run/secrets/s3_secret
     use_path_style: false        # true for Silo, MinIO and most self-hosted stores
     insecure_skip_verify: false
-    part_size: 8MiB              # multipart upload part size
+    part_size: 8MiB              # multipart part size for single-request uploads
+  # Chunked uploads to the fs store are staged here; keep it on the objects folder's
+  # filesystem. Default: "staging" next to fs.dir. S3 uses its own multipart uploads.
+  staging_dir: ""
 
 auth:
   # The OpenID Connect provider. Without an issuer the publisher API refuses every request
@@ -106,7 +109,10 @@ signing:
   #   x: "base64url public key"
 
 limits:
-  max_upload: 64MiB              # per artifact; at most 5GiB with s3
+  max_upload: 2GiB               # per artifact; at most 5GiB with s3
+  single_put_max: 95MiB          # per request; larger artifacts go up in parts (Cloudflare caps bodies at 100MB)
+  part_size_max: 32MiB           # largest part the uploader may send (smallest: 1MiB, 5MiB with s3)
+  upload_ttl: 24h                # an unfinished chunked upload is dropped this long after its last part
   client_rps_per_ip: 5           # client API requests per second per IP (0: no limit)
   client_burst: 20
   install_rps: 0.2               # install manifest/report requests per second per install

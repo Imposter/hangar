@@ -137,3 +137,27 @@ Choices made where [the spec](spec.md) is silent or loose. Each one is what the 
   - The exporter adds a `target_info` series with the resource attributes.
 - **Versions:** OTel v1.46 / exporters v0.68 / contrib runtime v0.71, the newest that
   build with Go 1.25. Gatehouse is on Go 1.27 with v1.48.
+
+## Chunked uploads
+
+- **Parts go in order.** Part n is accepted only when the server has parts 1 to n-1. This
+  means the SHA-256 can be computed as the bytes arrive, and its state
+  (`encoding.BinaryMarshaler`) can be saved with each part. A resume after a restart needs
+  no re-read of what is staged. Uploads run in parallel by sending several files, not
+  several parts of one.
+- **Part sizes are chosen by the client, within bounds.** Proxies cap request time
+  (Traefik 60 s, Cloudflare about 100 s), and the right part size depends on the link. A
+  fixed size would be too large on a slow link and wasteful on a fast one. The server's
+  only constraints are its minimum (S3's 5 MiB) and its maximum.
+- **A part counts only once it is whole.** The fs store truncates the staging file back
+  to `received_bytes` before writing. S3 overwrites the same part number. A part whose
+  answer was lost gets 409 `part_received` on retry, with the server's position, so the
+  client carries on from there.
+- **One request per upload at a time.** A per-process lock (TryLock, answered with 409
+  `part_in_progress`) prevents two writes at once. A conditional `next_part` update in
+  the database keeps the count right, even with more than one replica.
+- **The finish is the same as a single upload's.** `storage.Finalize` dedupes by SHA-256
+  and moves or copies the object into `artifacts/<sha>`. `db.PutArtifact` then records it,
+  with the same checks and the same `artifact.put` audit entry.
+- **Staging lives under the data folder, never `/tmp`.** `/tmp` is a tmpfs in the
+  container, and a rename from staging into the store needs one filesystem.
