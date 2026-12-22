@@ -28,8 +28,10 @@ Everything in [the spec](spec.md) that the backend owns:
   Uploads stream and hash as they go, and are content-addressed.
 - **Database.** SQLite (pure Go, modernc) or PostgreSQL, migrated with gormigrate.
 - **Manifests.** Signed with Ed25519 over RFC 8785 JCS. Retired keys stay published.
-- **Operations.** `/healthz`, `/readyz` (database and storage), Prometheus `/metrics`
-  (optionally on `metrics_listen`), `X-Request-ID`, and slog JSON logs.
+- **Operations.** `/healthz`, `/readyz` (database and storage), and OpenTelemetry metrics
+  served as Prometheus `/metrics` (optionally on `metrics_listen`). There is optional OTLP
+  export of metrics and traces (`telemetry`, as in Gatehouse), with server, database,
+  storage and OIDC-client spans. Also `X-Request-ID` and slog JSON logs.
 - **CLI.**
   - `hangar serve`, `hangar migrate`, `hangar version`.
   - `hangar keygen --out key.pem`.

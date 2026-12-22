@@ -11,11 +11,11 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Imposter/hangar/internal/config"
+	"github.com/Imposter/hangar/internal/telemetry"
 )
 
 type ctxKey int
@@ -71,7 +71,8 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			rand.Read(b)
 			id = hex.EncodeToString(b)
 		}
-		r = r.WithContext(context.WithValue(r.Context(), requestIDKey, id))
+		ctx, span := telemetry.StartServer(s.tracer, r)
+		r = r.WithContext(context.WithValue(ctx, requestIDKey, id))
 		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		rec := &recorder{ResponseWriter: w}
@@ -94,8 +95,8 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 				route = "unmatched"
 			}
 			d := time.Since(start)
-			s.metrics.Requests.WithLabelValues(route, strconv.Itoa(status)).Inc()
-			s.metrics.Duration.WithLabelValues(route).Observe(d.Seconds())
+			s.metrics.HTTP(r.Context(), route, status, d)
+			telemetry.EndServer(span, r.Method, r.Pattern, status)
 			lvl := slog.LevelInfo
 			if status >= 500 {
 				lvl = slog.LevelError

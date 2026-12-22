@@ -37,7 +37,7 @@ func (s *Server) handleClient(w http.ResponseWriter, r *http.Request) {
 	route := func(p string) { r.Pattern = p }
 	if !s.clientLimit.Allow(ipKey(s.clientIP(r))) {
 		route("/v1/ (rate limited)")
-		s.metrics.RateLimited.WithLabelValues("client_ip").Inc()
+		s.metrics.RateLimited("client_ip")
 		h.Set("Retry-After", "1")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
 		return
@@ -100,7 +100,7 @@ func (s *Server) clientProduct(w http.ResponseWriter, r *http.Request, slug stri
 }
 
 func (s *Server) countManifest(p, channel, kind string, code int) {
-	s.metrics.Manifests.WithLabelValues(p, channel, kind, strconv.Itoa(code)).Inc()
+	s.metrics.Manifest(p, channel, kind, code)
 }
 
 // manifestFor builds the manifest of rel for a platform. It answers the error itself and
@@ -261,7 +261,7 @@ func (s *Server) installKeyOK(w http.ResponseWriter, r *http.Request, p *db.Prod
 
 func (s *Server) installAllowed(w http.ResponseWriter, p *db.Product, id string) bool {
 	if !s.installLimit.Allow(p.Slug + "/" + id) {
-		s.metrics.RateLimited.WithLabelValues("install").Inc()
+		s.metrics.RateLimited("install")
 		w.Header().Set("Retry-After", "5")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "this install is asking too often")
 		return false
@@ -403,7 +403,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request, product, i
 		s.writeDBError(w, r, err)
 		return
 	}
-	s.metrics.Reports.WithLabelValues(in.Result).Inc()
+	s.metrics.Report(in.Result)
 	writeJSON(w, http.StatusAccepted, map[string]bool{"stored": err == nil})
 }
 
@@ -595,7 +595,7 @@ func (s *Server) serveArtifact(w http.ResponseWriter, r *http.Request, art *db.A
 	defer body.Close()
 	w.WriteHeader(status)
 	n, _ := io.CopyN(w, body, length)
-	s.metrics.BytesServed.Add(float64(n))
+	s.metrics.Served(n)
 }
 
 var errUnsatisfiable = errors.New("range not satisfiable")

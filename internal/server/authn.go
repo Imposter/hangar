@@ -92,7 +92,7 @@ func (s *Server) api(need auth.Level, h apiHandler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		ip := ipKey(s.clientIP(r))
 		if s.authFail.Exhausted(ip) && r.Header.Get("Authorization") != "" {
-			s.metrics.RateLimited.WithLabelValues("auth_failures").Inc()
+			s.metrics.RateLimited("auth_failures")
 			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many failed authentications")
 			return

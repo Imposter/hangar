@@ -87,7 +87,7 @@ platforms and **installs** (the running copies that check for updates).
 - **One static binary**, or a distroless image for amd64 and arm64
 - **SQLite** by default, **PostgreSQL** optional
 - **S3-compatible** storage (Silo, AWS, MinIO, R2, ...) or local disk
-- **Prometheus metrics**, `/healthz` and `/readyz`
+- **OpenTelemetry** metrics (Prometheus `/metrics`, optional OTLP) and traces, `/healthz` and `/readyz`
 
 </td>
 </tr>

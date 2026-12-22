@@ -611,7 +611,7 @@ func (s *Server) prepareUpload(w http.ResponseWriter, r *http.Request, m *upload
 		return nil, false
 	}
 	if m.size > int64(s.cfg.Limits.MaxUpload) {
-		s.metrics.Uploads.WithLabelValues("too_large").Inc()
+		s.metrics.Upload("too_large", 0)
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the upload limit is "+strconv.FormatInt(int64(s.cfg.Limits.MaxUpload), 10)+" bytes")
 		return nil, false
 	}
@@ -625,15 +625,15 @@ func (s *Server) storeUpload(w http.ResponseWriter, r *http.Request, pr *auth.Pr
 	var mbe *http.MaxBytesError
 	switch {
 	case errors.Is(err, storage.ErrTooLarge) || errors.As(err, &mbe):
-		s.metrics.Uploads.WithLabelValues("too_large").Inc()
+		s.metrics.Upload("too_large", 0)
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the upload limit is "+strconv.FormatInt(int64(s.cfg.Limits.MaxUpload), 10)+" bytes")
 		return
 	case errors.Is(err, storage.ErrMismatch):
-		s.metrics.Uploads.WithLabelValues("mismatch").Inc()
+		s.metrics.Upload("mismatch", 0)
 		writeError(w, http.StatusUnprocessableEntity, "checksum_mismatch", err.Error())
 		return
 	case err != nil:
-		s.metrics.Uploads.WithLabelValues("error").Inc()
+		s.metrics.Upload("error", 0)
 		s.log.Error("upload", "request_id", requestID(r), "err", err)
 		writeError(w, http.StatusBadGateway, "storage", "storing the upload failed")
 		return
@@ -644,13 +644,12 @@ func (s *Server) storeUpload(w http.ResponseWriter, r *http.Request, pr *auth.Pr
 		if !up.Existed {
 			s.deleteOrphans(ctx, []string{up.Key})
 		}
-		s.metrics.Uploads.WithLabelValues("refused").Inc()
+		s.metrics.Upload("refused", 0)
 		s.writeDBError(w, r, err)
 		return
 	}
 	s.deleteOrphans(ctx, orphans)
-	s.metrics.Uploads.WithLabelValues("ok").Inc()
-	s.metrics.UploadedBytes.Add(float64(up.Size))
+	s.metrics.Upload("ok", up.Size)
 	status := http.StatusCreated
 	if replaced {
 		status = http.StatusOK

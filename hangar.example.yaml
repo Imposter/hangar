@@ -121,5 +121,25 @@ rollouts:
   # the rollout reaches 100 %. true: they get the new release straight away.
   anonymous_follow_new: false
 
+# OpenTelemetry export, with the same keys as Gatehouse. /metrics (Prometheus) is served either
+# way; nothing is pushed until otlp.endpoint is set.
+telemetry:
+  service_name: hangar
+  resource_attributes: {}        # e.g. {deployment.environment.name: production}
+  otlp:
+    endpoint: ""                 # http/protobuf: https://otel.example.com:4318 (/v1/... added); grpc: host:port
+    # protocol: http/protobuf    # or grpc (default http/protobuf; set only with endpoint)
+    headers: {}                  # e.g. {Authorization: "Bearer ..."}
+    headers_file: ""             # more headers, one "Name: value" per line
+    insecure: false              # no TLS: only for a collector on localhost
+    timeout: 10s
+  metrics:
+    # enabled: true              # default: push metrics once otlp.endpoint is set; false sends traces only
+    export_interval: 1m
+  traces:
+    enabled: false               # record and export spans (needs otlp.endpoint)
+    sample_ratio: 0.1
+    db_statements: false         # add SQL text (never values) to database spans
+
 web:
   dir: ""                        # serve the UI from this directory instead of the built-in one

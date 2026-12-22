@@ -31,6 +31,7 @@ import (
 	"github.com/Imposter/hangar/internal/metrics"
 	"github.com/Imposter/hangar/internal/server"
 	"github.com/Imposter/hangar/internal/storage"
+	"github.com/Imposter/hangar/internal/telemetry"
 	"github.com/Imposter/hangar/ui"
 )
 
@@ -143,11 +144,27 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	tel, err := telemetry.Setup(ctx, c, version, true)
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() {
+		sctx, cancel := telemetry.ShutdownTimeout()
+		defer cancel()
+		if err := tel.Shutdown(sctx); err != nil {
+			log.Warn("flushing telemetry", "err", err)
+		}
+	}()
 	d, err := db.Open(c.Database.Driver, c.Database.DSN, true)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer d.Close()
+	if tel.Tracer != nil {
+		if err := d.Gorm().Use(telemetry.GormTracing{Tracer: tel.Tracer, Statements: c.Telemetry.Traces.DBStatements}); err != nil {
+			return fmt.Errorf("database tracing: %w", err)
+		}
+	}
 	st, err := openStore(ctx, c)
 	if err != nil {
 		return fmt.Errorf("storage: %w", err)
@@ -162,8 +179,11 @@ func serve(args []string) error {
 	if c.Web.Dir != "" {
 		webFS = os.DirFS(c.Web.Dir)
 	}
-	m := metrics.New(version)
-	srv, err := server.New(server.Options{Config: c, DB: d, Store: st, Signer: signer, Logger: log, Metrics: m, UI: webFS, Version: version})
+	m, err := metrics.New(tel.Meters, version)
+	if err != nil {
+		return err
+	}
+	srv, err := server.New(server.Options{Config: c, DB: d, Store: st, Signer: signer, Logger: log, Metrics: m, Prometheus: tel.Prometheus, Tracer: tel.Tracer, UI: webFS, Version: version})
 	if err != nil {
 		return err
 	}
@@ -173,6 +193,9 @@ func serve(args []string) error {
 		log.Warn("development sign-in is on: anyone who can reach this address is signed in as auth.dev_user", "listen", c.Listen, "user", c.Auth.DevUser.Sub)
 	} else if !c.Auth.OIDCEnabled() {
 		log.Warn("no auth.issuer: the publisher API refuses every request; only the client API works")
+	}
+	if c.Telemetry.OTLP.Endpoint != "" {
+		log.Info("telemetry export on", "endpoint", c.Telemetry.OTLP.Endpoint, "protocol", c.Telemetry.OTLP.Protocol, "metrics", c.Telemetry.MetricsPushed(), "traces", c.Telemetry.TracesEnabled())
 	}
 	if !ui.Built() && c.Web.Dir == "" {
 		log.Warn("this binary was built without the web UI (ui/dist); serving a placeholder page")

@@ -353,9 +353,10 @@ limits: {max_upload: 64MiB, client_rps_per_ip: 5}
 ## 11. Operations
 
 - `GET /healthz` (liveness) and `GET /readyz` (db + storage reachable).
-- Prometheus metrics at `/metrics`, on an optional separate `metrics_listen`. They count
-  requests by route and status, manifest hits by product and channel, bytes served, and
-  uploads.
+- Metrics are OpenTelemetry instruments, served in the Prometheus format at `/metrics` (on
+  an optional separate `metrics_listen`) and optionally pushed over OTLP with traces
+  (`telemetry`, the same keys as Gatehouse). They count requests by route and status,
+  manifest hits by product and channel, bytes served, and uploads.
 - Structured logs (slog, JSON). Request IDs go in the logs and the `X-Request-ID` header.
 - Docker image `ghcr.io/imposter/hangar` (distroless, non-root).
 - `compose.yaml`: Hangar, Gatehouse as the OIDC provider, and an S3-compatible store (Silo;

@@ -104,3 +104,36 @@ Choices made where [the spec](spec.md) is silent or loose. Each one is what the 
   overrides it. Any other GET gets `index.html` (dotted paths like `/p/x/releases/1.0.0` too), except under `/api`, `/v1`, `/auth`, `/healthz`, `/readyz`, `/metrics` and missing `/assets/*` files, which 404. `assets/*` is
   cached as immutable. The CSP allows `'wasm-unsafe-eval'`, which the UI's SHA-256 worker
   needs.
+
+## Telemetry
+
+- **OpenTelemetry, as in Gatehouse.** Metrics are OTel instruments (`internal/metrics`). The
+  meter provider (`internal/telemetry`) always has a Prometheus reader on a registry of its
+  own, which serves `/metrics`. It also has an OTLP reader when `telemetry.otlp.endpoint`
+  is set. Traces need `telemetry.traces.enabled`. The `telemetry` keys (and so the
+  `HANGAR_TELEMETRY_*` variables) mirror Gatehouse's: `service_name`,
+  `resource_attributes`, `otlp.{endpoint, protocol, headers, headers_file, insecure,
+  timeout}`, `metrics.{enabled, export_interval}` and `traces.{enabled, sample_ratio,
+  db_statements}`. Hangar keeps its own top-level `metrics_listen`.
+- **Spans** come from a small middleware of Hangar's own, not contrib `otelhttp`, for the
+  reason Gatehouse gives: otelhttp records the client address, the user agent and the raw
+  path, and Hangar's paths hold install IDs. Server spans are named `<METHOD> <route
+  pattern>` and carry only the method, the route, the scheme and the status. An incoming
+  `traceparent` is continued but sampled by `sample_ratio`. There are also client spans
+  for each database statement (no values; SQL text only with `db_statements`), each
+  storage operation (no keys) and each request to the OIDC provider (host only).
+- **Metric names are unchanged**: `hangar_http_requests_total{route,code}`,
+  `hangar_http_request_duration_seconds{route}`,
+  `hangar_manifest_requests_total{product,channel,kind,code}`,
+  `hangar_artifact_bytes_served_total`, `hangar_uploads_total{result}`,
+  `hangar_upload_bytes_total`, `hangar_install_reports_total{result}`,
+  `hangar_rate_limited_total{limit}` and `hangar_build_info{version}`.
+- **Renamed or gone:**
+  - The duration histogram's buckets are now 5 ms to 10 s.
+  - The Go runtime metrics come from the contrib runtime instrumentation, under OTel
+    names (`go_memory_used_bytes`, `go_goroutine_count`, ...) instead of client_golang's
+    `go_*` set.
+  - The `process_*` metrics are gone.
+  - The exporter adds a `target_info` series with the resource attributes.
+- **Versions:** OTel v1.46 / exporters v0.68 / contrib runtime v0.71, the newest that
+  build with Go 1.25. Gatehouse is on Go 1.27 with v1.48.

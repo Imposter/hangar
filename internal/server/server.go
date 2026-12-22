@@ -7,6 +7,8 @@ package server
 import (
 	"context"
 	"errors"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/trace"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -20,17 +22,23 @@ import (
 	"github.com/Imposter/hangar/internal/metrics"
 	"github.com/Imposter/hangar/internal/ratelimit"
 	"github.com/Imposter/hangar/internal/storage"
+	"github.com/Imposter/hangar/internal/telemetry"
 )
 
 // Options are what a server is built from.
 type Options struct {
-	Config  *config.Config
-	DB      *db.DB
-	Store   storage.Store
-	Signer  *manifest.Signer // nil: manifests are not signed
-	Logger  *slog.Logger
-	Metrics *metrics.Metrics // nil: a fresh registry
-	UI      fs.FS            // nil: no web UI
+	Config *config.Config
+	DB     *db.DB
+	Store  storage.Store
+	Signer *manifest.Signer // nil: manifests are not signed
+	Logger *slog.Logger
+	// Metrics and Prometheus (serving /metrics) come from internal/telemetry. Both nil: a
+	// Prometheus-only meter provider of the server's own.
+	Metrics    *metrics.Metrics
+	Prometheus http.Handler
+	// Tracer makes spans (nil: no tracing).
+	Tracer  trace.TracerProvider
+	UI      fs.FS // nil: no web UI
 	Version string
 	// HTTPClient talks to the OIDC provider (nil: http.DefaultClient with a timeout).
 	HTTPClient *http.Client
@@ -44,6 +52,8 @@ type Server struct {
 	signer  *manifest.Signer
 	log     *slog.Logger
 	metrics *metrics.Metrics
+	prom    http.Handler
+	tracer  trace.TracerProvider
 	ui      fs.FS
 	version string
 
@@ -65,14 +75,26 @@ func New(o Options) (*Server, error) {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	if o.Metrics == nil {
-		o.Metrics = metrics.New(o.Version)
+	if o.Metrics == nil && o.Prometheus == nil {
+		reader, h, err := telemetry.PrometheusReader()
+		if err != nil {
+			return nil, err
+		}
+		if o.Metrics, err = metrics.New(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), o.Version); err != nil {
+			return nil, err
+		}
+		o.Prometheus = h
+	}
+	if o.Prometheus == nil {
+		o.Prometheus = http.NotFoundHandler()
 	}
 	if o.HTTPClient == nil {
 		o.HTTPClient = &http.Client{Timeout: 15 * time.Second}
 	}
+	o.HTTPClient = telemetry.Client(o.HTTPClient, o.Tracer, "oidc")
+	o.Store = telemetry.Store(o.Store, o.Tracer, c.Storage.Driver)
 	s := &Server{
-		cfg: c, db: o.DB, store: o.Store, signer: o.Signer, log: o.Logger, metrics: o.Metrics, ui: o.UI, version: o.Version,
+		cfg: c, db: o.DB, store: o.Store, signer: o.Signer, log: o.Logger, metrics: o.Metrics, prom: o.Prometheus, tracer: o.Tracer, ui: o.UI, version: o.Version,
 		authz:        &auth.Authorizer{Roles: auth.RoleNames{Viewer: c.Auth.Roles.Viewer, Publisher: c.Auth.Roles.Publisher, Admin: c.Auth.Roles.Admin}, AllowAnyUser: c.Auth.AllowAnyUser, ServiceClients: serviceClients(c.Auth.ServiceClients)},
 		clientLimit:  ratelimit.New(*c.Limits.ClientRPSPerIP, c.Limits.ClientBurst),
 		installLimit: ratelimit.New(c.Limits.InstallRPS, c.Limits.InstallBurst),
@@ -114,7 +136,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 // MetricsHandler serves /metrics, for a separate metrics_listen.
-func (s *Server) MetricsHandler() http.Handler { return s.metrics.Handler() }
+func (s *Server) MetricsHandler() http.Handler { return s.prom }
 
 func (s *Server) routes() {
 	m := http.NewServeMux()
@@ -123,7 +145,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("GET /readyz", s.handleReady)
 	if s.cfg.MetricsListen == "" {
-		m.Handle("GET /metrics", s.metrics.Handler())
+		m.Handle("GET /metrics", s.prom)
 	}
 
 	// Client API: routed by hand, since its paths mix fixed and product segments in ways

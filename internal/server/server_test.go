@@ -373,6 +373,23 @@ func TestPublishFlow(t *testing.T) {
 	}
 	e.must(404, e.req("GET", "/api/v1/nothing", nil))
 	r = e.must(200, e.req("GET", "/metrics", nil))
+	for _, series := range []string{
+		`hangar_http_requests_total{code="201",route="PUT /api/v1/products/{p}/releases/{v}/artifacts/{name}"}`,
+		`hangar_http_request_duration_seconds_bucket{route="GET /v1/{product}/{channel}/manifest.json",le="0.005"}`,
+		`hangar_uploads_total{result="ok"}`,
+		`hangar_uploads_total{result="mismatch"}`,
+		`hangar_uploads_total{result="too_large"}`,
+		`hangar_upload_bytes_total `,
+		`hangar_artifact_bytes_served_total `,
+		`hangar_build_info{version="test"} 1`,
+	} {
+		if !bytes.Contains(r.body, []byte(series)) {
+			t.Errorf("/metrics has no %s", series)
+		}
+	}
+	if t.Failed() {
+		t.Logf("%s", r.body)
+	}
 	if !bytes.Contains(r.body, []byte(`hangar_manifest_requests_total{channel="stable",code="200",kind="channel",product="acme-app"}`)) ||
 		!bytes.Contains(r.body, []byte(`route="GET /v1/{product}/{channel}/manifest.json"`)) {
 		t.Errorf("metrics missing series")

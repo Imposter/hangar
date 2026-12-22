@@ -23,6 +23,7 @@ import (
 
 // Config is the whole configuration file.
 type Config struct {
+	baseDir string // the config file's directory, for relative paths
 	// Listen is the address of the HTTP server, for example ":8080".
 	Listen string `yaml:"listen"`
 	// MetricsListen, when set, serves /metrics on its own address instead of on Listen.
@@ -44,6 +45,9 @@ type Config struct {
 	Installs Installs `yaml:"installs"`
 	Rollouts Rollouts `yaml:"rollouts"`
 	Web      Web      `yaml:"web"`
+	// Telemetry exports metrics and traces over OTLP. Off unless telemetry.otlp.endpoint
+	// is set. /metrics (Prometheus) is served either way.
+	Telemetry Telemetry `yaml:"telemetry"`
 
 	trusted []*net.IPNet
 }
@@ -243,6 +247,7 @@ func LoadWith(path string, lookup func(string) (string, bool)) (*Config, error) 
 	if err := readFiles(c, baseDir); err != nil {
 		return nil, err
 	}
+	c.baseDir = baseDir
 	if err := c.finish(); err != nil {
 		return nil, err
 	}
@@ -310,6 +315,9 @@ func (c *Config) finish() error {
 	def(&c.Limits.InstallRPS, 0.2)
 	def(&c.Limits.InstallBurst, 10)
 	def(&c.Limits.AuthFailuresPerMinute, 10)
+	if err := c.finishTelemetry(c.baseDir); err != nil {
+		return err
+	}
 	return c.validate()
 }
 

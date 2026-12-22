@@ -61,8 +61,12 @@ should pass `Range` requests through.
 
 - `GET /healthz`: the process is up.
 - `GET /readyz`: the database and storage are reachable.
-- `GET /metrics`: Prometheus. Set `metrics_listen` to serve it on its own address, or block
-  the path at the proxy.
+- `GET /metrics`: Prometheus text format, from OpenTelemetry instruments. Set
+  `metrics_listen` to serve it on its own address, or block the path at the proxy.
+- OTLP: set `telemetry.otlp.endpoint` to push metrics to a collector, and
+  `telemetry.traces.enabled: true` for traces. The keys are the same as Gatehouse's, and
+  Hangar continues a Gatehouse trace through `traceparent`. See
+  [`hangar.example.yaml`](../hangar.example.yaml).
 
 ## Backups and upgrades
 

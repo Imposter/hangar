@@ -115,3 +115,11 @@ func TestByteSize(t *testing.T) {
 		}
 	}
 }
+
+func TestExampleConfig(t *testing.T) {
+	for _, p := range []string{"../../hangar.example.yaml", "../../examples/hangar.compose.yaml"} {
+		if _, err := LoadWith(p, func(string) (string, bool) { return "", false }); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}
