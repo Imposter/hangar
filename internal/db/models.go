@@ -115,6 +115,34 @@ type ChannelBase struct {
 	CreatedAt time.Time `gorm:"not null"`
 }
 
+// Upload is a chunked upload in progress (spec section 8.1).
+type Upload struct {
+	ID          uint   `gorm:"primaryKey"`
+	PublicID    string `gorm:"size:32;not null;uniqueIndex"`
+	ProductID   uint   `gorm:"not null;index"`
+	ReleaseID   uint   `gorm:"not null;index"`
+	Name        string `gorm:"size:128;not null"`
+	Platform    string `gorm:"size:63;not null"`
+	Role        string `gorm:"size:16;not null"`
+	ContentType string `gorm:"size:255;not null"`
+	Size        int64  `gorm:"not null"`
+	SHA256      string `gorm:"column:sha256;size:64;not null;default:''"` // declared; "" for none
+	Received    int64  `gorm:"not null;default:0"`
+	NextPart    int    `gorm:"not null;default:1"`
+	// HashState is the SHA-256 state after the received bytes (encoding.BinaryMarshaler).
+	HashState []byte
+	// Key is the temporary object; MultipartID and Parts (JSON) are the S3 multipart
+	// upload, when the store has them. Without, the parts are in the staging directory.
+	Key         string    `gorm:"column:object_key;size:255;not null"`
+	MultipartID string    `gorm:"size:1024;not null;default:''"`
+	Parts       string    `gorm:"type:text;not null;default:'[]'"`
+	BySub       string    `gorm:"size:255;not null;default:''"`
+	ByName      string    `gorm:"size:255;not null;default:''"`
+	ExpiresAt   time.Time `gorm:"not null;index"`
+	CreatedAt   time.Time `gorm:"not null"`
+	UpdatedAt   time.Time `gorm:"not null"`
+}
+
 // AuditEntry is one state change.
 type AuditEntry struct {
 	ID        uint      `gorm:"primaryKey"`
@@ -212,5 +240,5 @@ const PlatformAny = "any"
 
 // models are the tables, in creation order.
 func models() []any {
-	return []any{&Product{}, &Platform{}, &Channel{}, &Release{}, &Artifact{}, &Publication{}, &ChannelBase{}, &AuditEntry{}, &Session{}, &LoginState{}, &Install{}, &InstallEvent{}}
+	return []any{&Product{}, &Platform{}, &Channel{}, &Release{}, &Artifact{}, &Publication{}, &ChannelBase{}, &Upload{}, &AuditEntry{}, &Session{}, &LoginState{}, &Install{}, &InstallEvent{}}
 }

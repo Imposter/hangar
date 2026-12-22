@@ -95,6 +95,10 @@ var migrations = []*gormigrate.Migration{
 			return nil
 		},
 	},
+	{
+		ID:      "2026122202-uploads",
+		Migrate: func(tx *gorm.DB) error { return tx.AutoMigrate(&Upload{}) },
+	},
 }
 
 // Open connects and, if migrate, brings the schema up to date. driver is "sqlite" or
