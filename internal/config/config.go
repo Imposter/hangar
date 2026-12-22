@@ -72,6 +72,11 @@ type Storage struct {
 	Driver string    `yaml:"driver"`
 	FS     FSStorage `yaml:"fs"`
 	S3     S3Storage `yaml:"s3"`
+	// StagingDir holds chunked uploads in progress when the store isn't S3 (S3 takes the
+	// parts as a multipart upload). Default: "staging" next to fs.dir, so data/staging. Keep
+	// it on a real disk with room for the largest upload, never a tmpfs, and on the same
+	// filesystem as fs.dir so finishing an upload is a rename.
+	StagingDir string `yaml:"staging_dir"`
 }
 
 type FSStorage struct {
@@ -171,7 +176,17 @@ type RetiredKey struct {
 }
 
 type Limits struct {
+	// MaxUpload is the largest artifact (default 2 GiB; at most 5 GiB with s3).
 	MaxUpload ByteSize `yaml:"max_upload"`
+	// SinglePutMax is the most one upload request may carry (default 95 MiB). Larger files
+	// go up in parts. Cloudflare's Free and Pro plans refuse request bodies over 100 MB.
+	SinglePutMax ByteSize `yaml:"single_put_max"`
+	// PartSizeMax is the largest part of a chunked upload (default 32 MiB, at most 95 MiB,
+	// under Cloudflare's 100 MB request limit). Clients pick sizes up to it, aiming for parts
+	// that take 20-30 s, since proxies limit how long reading one request may take.
+	PartSizeMax ByteSize `yaml:"part_size_max"`
+	// UploadTTL is how long a chunked upload lives after its last part (default 24h).
+	UploadTTL Duration `yaml:"upload_ttl"`
 	// ClientRPSPerIP is the sustained rate of client API (/v1) requests per client IP. 0: no
 	// limit. The name follows the spec's example configuration.
 	ClientRPSPerIP *float64 `yaml:"client_rps_per_ip"`
@@ -306,7 +321,13 @@ func (c *Config) finish() error {
 		c.Manifest.CacheMaxAge = &v
 	}
 	def(&c.Manifest.PresignTTL, Duration(15*time.Minute))
-	def(&c.Limits.MaxUpload, 64<<20)
+	def(&c.Limits.MaxUpload, 2<<30)
+	def(&c.Limits.SinglePutMax, 95<<20)
+	def(&c.Limits.PartSizeMax, 32<<20)
+	def(&c.Limits.UploadTTL, Duration(24*time.Hour))
+	if c.Storage.StagingDir == "" {
+		c.Storage.StagingDir = filepath.Join(filepath.Dir(filepath.Clean(c.Storage.FS.Dir)), "staging")
+	}
 	if c.Limits.ClientRPSPerIP == nil {
 		v := 5.0
 		c.Limits.ClientRPSPerIP = &v
@@ -435,6 +456,15 @@ func (c *Config) validate() error {
 	}
 	if *c.Manifest.CacheMaxAge < 0 {
 		bad("manifest.cache_max_age: must not be negative")
+	}
+	if c.Limits.SinglePutMax <= 0 || c.Limits.SinglePutMax > 95<<20 {
+		bad("limits.single_put_max: must be between 1 byte and 95MiB (Cloudflare refuses request bodies over 100 MB)")
+	}
+	if c.Limits.PartSizeMax < 5<<20 || c.Limits.PartSizeMax > 95<<20 {
+		bad("limits.part_size_max: must be between 5MiB (S3's multipart minimum) and 95MiB (Cloudflare refuses request bodies over 100 MB)")
+	}
+	if c.Limits.UploadTTL.D() < time.Minute {
+		bad("limits.upload_ttl: must be at least 1m")
 	}
 	if c.Limits.MaxUpload <= 0 {
 		bad("limits.max_upload: must be positive")

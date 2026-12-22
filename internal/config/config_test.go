@@ -24,7 +24,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != ":8080" || c.Storage.Driver != "fs" || c.Limits.MaxUpload != 64<<20 || *c.Manifest.CacheMaxAge != 60 ||
+	if c.Listen != ":8080" || c.Storage.Driver != "fs" || c.Limits.MaxUpload != 2<<30 || c.Limits.SinglePutMax != 95<<20 || c.Limits.PartSizeMax != 32<<20 || filepath.ToSlash(c.Storage.StagingDir) != "data/staging" || *c.Manifest.CacheMaxAge != 60 ||
 		c.Auth.SessionTTL.D() != 12*time.Hour || c.Auth.TokenTypes[0] != "at+jwt" || *c.Limits.ClientRPSPerIP != 5 {
 		t.Errorf("defaults %+v", c)
 	}
@@ -71,6 +71,10 @@ func TestInvalid(t *testing.T) {
 		"manifest: {redirect_downloads: true}\n":                    "redirect_downloads",
 		"unknown_key: 1\n":                                          "unknown_key",
 		"limits: {max_upload: lots}\n":                              "invalid size",
+		"limits: {part_size_max: 100MiB}\n":                         "part_size_max",
+		"limits: {part_size_max: 1MiB}\n":                           "part_size_max",
+		"limits: {single_put_max: 200MB}\n":                         "single_put_max",
+		"limits: {upload_ttl: 1s}\n":                                "upload_ttl",
 		"auth: {dev_user: {sub: x}}\n":                              "loopback",
 		"auth: {issuer: https://a, client_id: c, algorithms: [none]}\npublic_url: https://u\n": "asymmetric",
 	}
