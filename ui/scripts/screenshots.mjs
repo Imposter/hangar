@@ -13,14 +13,14 @@ const only = process.argv[2]
 
 const pages = [
   { name: 'products', path: '/', wait: 'text=Acme Thermostat' },
-  { name: 'product', path: '/p/acme-thermostat', wait: 'text=Releases' },
-  { name: 'release', path: '/p/acme-thermostat/releases/0.3.0-beta.2', wait: 'text=Release notes' },
-  { name: 'release-desktop', path: '/p/acme-desktop/releases/2.4.1', wait: 'text=Release notes' },
+  { name: 'product', path: '/p/acme-thermostat', wait: 'h2 >> text=Releases' },
+  { name: 'release', path: '/p/acme-thermostat/releases/0.3.0-beta.2', wait: 'h2 >> text=Release notes' },
+  { name: 'release-desktop', path: '/p/acme-desktop/releases/2.4.1', wait: 'h2 >> text=Release notes' },
   { name: 'editor', path: '/p/acme-thermostat/releases/0.4.0/edit', wait: 'text=Drop files here' },
   { name: 'installs', path: '/p/acme-thermostat/installs', wait: 'text=Kitchen' },
   { name: 'audit', path: '/admin/audit', wait: 'td >> text=release.yank' },
   { name: 'signin', path: '/sign-in', signedOut: true, wait: 'text=Sign in with Gatehouse' },
-  { name: 'product-phone', path: '/p/acme-thermostat', wait: 'text=Releases', phone: true },
+  { name: 'product-phone', path: '/p/acme-thermostat', wait: 'h2 >> text=Releases', phone: true },
 ]
 
 await mkdir(out, { recursive: true })
