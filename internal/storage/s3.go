@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"io"
 	"net/http"
 	"net/url"
@@ -103,8 +104,11 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader, size int64, conte
 	in := &s3.PutObjectInput{Bucket: aws.String(s.cfg.Bucket), Key: aws.String(s.key(key)), Body: r, ContentType: aws.String(contentType)}
 	if size >= 0 && size <= s.cfg.PartSize {
 		// One part: a plain PUT with a known length, no multipart round trips.
+		// The body is a hashing stream that can't seek, so SigV4 can't hash it up
+		// front: sign it as UNSIGNED-PAYLOAD. TLS and the SHA-256 check in Upload
+		// cover integrity.
 		in.ContentLength = aws.Int64(size)
-		_, err := s.client.PutObject(ctx, in)
+		_, err := s.client.PutObject(ctx, in, s3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
 		return err
 	}
 	_, err := s.uploader.Upload(ctx, in)
