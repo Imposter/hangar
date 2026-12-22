@@ -138,7 +138,7 @@ func publish(args []string) error {
 		*token = t.AccessToken
 	}
 
-	c := &apiClient{base: *server + "/api/v1/products/" + url.PathEscape(*product), token: *token, http: &http.Client{}}
+	c := &apiClient{server: *server, base: *server + "/api/v1/products/" + url.PathEscape(*product), token: *token, http: &http.Client{}}
 	relPath := "/releases/" + url.PathEscape(*ver)
 
 	// 1. The release: create it, or pick up where an earlier run stopped.
@@ -190,9 +190,15 @@ func publish(args []string) error {
 			if ct == "" {
 				ct = "application/octet-stream"
 			}
-			h := http.Header{"X-Hangar-Platform": {platform}, "X-Hangar-Role": {role}, "X-Hangar-Sha256": {sum}, "Content-Type": {ct}}
-			if _, err := c.upload(ctx, relPath+"/artifacts/"+url.PathEscape(name), f, size, h); err != nil {
-				return fmt.Errorf("uploading %s: %w", name, err)
+			if lim := c.limits(ctx); lim != nil && size > lim.SinglePutMax {
+				if err := c.chunked(ctx, relPath, f, chunkedFile{name: name, platform: platform, role: role, sha: sum, size: size, contentType: ct}, lim); err != nil {
+					return fmt.Errorf("uploading %s: %w", name, err)
+				}
+			} else {
+				h := http.Header{"X-Hangar-Platform": {platform}, "X-Hangar-Role": {role}, "X-Hangar-Sha256": {sum}, "Content-Type": {ct}}
+				if _, err := c.upload(ctx, relPath+"/artifacts/"+url.PathEscape(name), f, size, h); err != nil {
+					return fmt.Errorf("uploading %s: %w", name, err)
+				}
 			}
 			fmt.Printf("  uploaded %s (%s, %s, %d bytes, sha256 %s)\n", name, platform, role, size, sum)
 			return nil
@@ -262,6 +268,7 @@ func discoverTokenURL(ctx context.Context, issuer string) (string, error) {
 }
 
 type apiClient struct {
+	server      string // Hangar's base URL
 	base, token string
 	http        *http.Client
 }
