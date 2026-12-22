@@ -317,6 +317,9 @@ uploads. They work only while the release is a draft. Base:
 - A part whose body is cut short, or whose `X-Hangar-Part-SHA256` doesn't match (422
   `part_checksum_mismatch`), is not counted. Send it again with the same `n`.
 - At most 10,000 parts.
+- A part without `Content-Length` gets 411 `length_required`. A part whose body is cut short
+  gets 400 `part_incomplete` (if the answer still reaches the client). Any request to an
+  expired upload gets 410 `expired`.
 
 **Choosing a part size.** Each part is one HTTP request, and reverse proxies limit how long
 reading a request body may take: Traefik's default `readTimeout` is 60 s, and Cloudflare

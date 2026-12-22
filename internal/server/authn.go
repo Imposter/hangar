@@ -166,6 +166,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	case s.rp != nil:
 		mode = "oidc"
 	}
+	lo, hi := s.partBounds()
 	var keys []string
 	if s.signer != nil {
 		keys = []string{s.signer.Kid}
@@ -173,6 +174,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name": "hangar", "version": s.version, "auth": mode, "provider_name": s.providerName(),
 		"login_url": "/auth/login", "signing_kids": keys, "max_upload": int64(s.cfg.Limits.MaxUpload),
+		"single_put_max": s.singleMax(), "part_size_min": lo, "part_size_max": hi,
 	})
 }
 

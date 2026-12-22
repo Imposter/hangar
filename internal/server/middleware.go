@@ -113,8 +113,42 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			writeError(rec, http.StatusForbidden, "dev_mode_host", "development sign-in only answers requests for localhost, 127.0.0.1 or [::1]")
 			return
 		}
+		// Per-request deadlines instead of the server's whole-request timeouts: uploads
+		// extend the read deadline, downloads extend the write deadline as they go.
+		rc := http.NewResponseController(rec)
+		rc.SetReadDeadline(time.Now().Add(requestDeadline))
+		rc.SetWriteDeadline(time.Now().Add(requestDeadline))
 		next.ServeHTTP(rec, r)
+		// net/http doesn't clear a write deadline between requests on a kept-alive
+		// connection (it clears the read deadline): drop ours so the next request
+		// doesn't inherit it.
+		rc.SetWriteDeadline(time.Time{})
 	})
+}
+
+// requestDeadline bounds reading a request and writing its answer, except for uploads
+// (uploadDeadline) and artifact downloads (which move it on with every write).
+const requestDeadline = 2 * time.Minute
+
+// uploadDeadline gives an upload request time to arrive: an hour for a whole artifact, which
+// may be large on a slow link. Parts get the same, though proxies cut them much sooner.
+func (s *Server) uploadDeadline(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	t := time.Now().Add(time.Hour)
+	rc.SetReadDeadline(t)
+	rc.SetWriteDeadline(t.Add(time.Minute))
+}
+
+// deadlineWriter moves the write deadline on before each write, so a download of any size
+// works while a stalled reader is still dropped.
+type deadlineWriter struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (d deadlineWriter) Write(p []byte) (int, error) {
+	d.rc.SetWriteDeadline(time.Now().Add(requestDeadline))
+	return d.w.Write(p)
 }
 
 // clientIP is the caller's address: the connection's peer, or, when the peer is a trusted

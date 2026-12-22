@@ -34,50 +34,70 @@ type env struct {
 	srv   *httptest.Server
 	op    *oidctest.Server
 	db    *db.DB
+	s     *Server
+	cfg   *config.Config
 	token string // a publisher+admin bearer token
 	pub   ed25519.PublicKey
+	priv  ed25519.PrivateKey
+	h     http.Handler
 }
 
 // newEnv starts Hangar with a fake OIDC provider, a SQLite database and an fs store.
-// extra is appended to the YAML config.
+// extra is appended to the YAML config; a limits section in it replaces the default one.
 func newEnv(t *testing.T, extra string) *env {
 	t.Helper()
 	op := oidctest.New()
 	t.Cleanup(op.Close)
 	dir := t.TempDir()
+	e := &env{t: t, op: op}
 	// The server's URL must be known before the config: reserve it by starting the
 	// test server with a handler that is filled in below.
-	var h http.Handler
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
-	t.Cleanup(ts.Close)
-	op.Audience = ts.URL
-	yaml := "listen: \"127.0.0.1:0\"\npublic_url: \"" + ts.URL + "\"\n" +
+	e.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.h.ServeHTTP(w, r) }))
+	t.Cleanup(e.srv.Close)
+	op.Audience = e.srv.URL
+	limits := "limits: {max_upload: 1KiB, client_rps_per_ip: 1000, client_burst: 1000, install_rps: 1000, install_burst: 1000}\n"
+	if strings.Contains(extra, "limits:") {
+		limits = ""
+	}
+	yaml := "listen: \"127.0.0.1:0\"\npublic_url: \"" + e.srv.URL + "\"\n" +
 		"database: {driver: sqlite, dsn: \"" + filepath.ToSlash(filepath.Join(dir, "h.db")) + "\"}\n" +
 		"storage: {driver: fs, fs: {dir: \"" + filepath.ToSlash(filepath.Join(dir, "objects")) + "\"}}\n" +
 		"auth:\n  issuer: \"" + op.URL + "\"\n  client_id: hangar\n  client_secret: secret\n  provider_name: Fake\n  service_clients: {ci-client: publisher}\n" +
-		"limits: {max_upload: 1KiB, client_rps_per_ip: 1000, client_burst: 1000, install_rps: 1000, install_burst: 1000}\n" + extra
+		limits + extra
 	path := filepath.Join(dir, "hangar.yaml")
 	os.WriteFile(path, []byte(yaml), 0o600)
 	c, err := config.LoadWith(path, func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := db.Open("sqlite", c.Database.DSN, true)
+	e.cfg = c
+	e.pub, e.priv, _ = ed25519.GenerateKey(rand.Reader)
+	e.start()
+	e.token = op.AccessToken(map[string]any{"sub": "ci", "name": "CI", "roles": []string{"hangar:admin"}})
+	return e
+}
+
+// start opens the database and the store and builds the server, as a process start does.
+func (e *env) start() {
+	t := e.t
+	d, err := db.Open("sqlite", e.cfg.Database.DSN, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	st, _ := storage.NewFS(c.Storage.FS.Dir)
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	st, _ := storage.NewFS(e.cfg.Storage.FS.Dir)
 	ui := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}, "assets/app-1234.js": {Data: []byte("js")}}
-	s, err := New(Options{Config: c, DB: d, Store: st, Signer: manifest.NewSigner(priv, "test-kid"), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), UI: ui, Version: "test"})
+	s, err := New(Options{Config: e.cfg, DB: d, Store: st, Signer: manifest.NewSigner(e.priv, "test-kid"), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), UI: ui, Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h = s.Handler()
-	e := &env{t: t, srv: ts, op: op, db: d, pub: pub}
-	e.token = op.AccessToken(map[string]any{"sub": "ci", "name": "CI", "roles": []string{"hangar:admin"}})
-	return e
+	e.db, e.s, e.h = d, s, s.Handler()
+}
+
+// restart drops the server, its database connection and all its memory, and starts again.
+func (e *env) restart() {
+	e.db.Close()
+	e.start()
 }
 
 type resp struct {

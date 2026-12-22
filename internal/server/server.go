@@ -66,6 +66,8 @@ type Server struct {
 	installLimit *ratelimit.Limiter // per install
 	authFail     *ratelimit.Limiter // failed authentications per IP
 
+	parts partLocks // one request per chunked upload at a time
+
 	mux *http.ServeMux
 }
 
@@ -191,6 +193,11 @@ func (s *Server) routes() {
 	a("POST /api/v1/products/{p}/releases/{v}/artifacts/{name}/form", auth.Publish, s.putArtifactForm)
 	a("GET /api/v1/products/{p}/releases/{v}/artifacts/{name}", auth.Read, s.downloadArtifact)
 	a("DELETE /api/v1/products/{p}/releases/{v}/artifacts/{name}", auth.Publish, s.deleteArtifact)
+	a("POST /api/v1/products/{p}/releases/{v}/uploads", auth.Publish, s.createUpload)
+	a("GET /api/v1/products/{p}/releases/{v}/uploads/{id}", auth.Publish, s.getUpload)
+	a("PUT /api/v1/products/{p}/releases/{v}/uploads/{id}/parts/{n}", auth.Publish, s.putPart)
+	a("POST /api/v1/products/{p}/releases/{v}/uploads/{id}/complete", auth.Publish, s.completeUpload)
+	a("DELETE /api/v1/products/{p}/releases/{v}/uploads/{id}", auth.Publish, s.deleteUpload)
 
 	a("GET /api/v1/products/{p}/installs", auth.Read, s.listInstalls)
 	a("POST /api/v1/products/{p}/installs/bulk", auth.Publish, s.bulkInstalls)
@@ -243,6 +250,9 @@ func (s *Server) Sweep(ctx context.Context, interval time.Duration) {
 		case <-t.C:
 			if err := s.db.Sweep(ctx); err != nil {
 				s.log.Warn("sweep", "err", err)
+			}
+			if err := s.SweepUploads(ctx); err != nil {
+				s.log.Warn("sweeping uploads", "err", err)
 			}
 		}
 	}

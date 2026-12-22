@@ -145,6 +145,7 @@ func (s *Server) deleteProduct(w http.ResponseWriter, r *http.Request, pr *auth.
 		return
 	}
 	s.deleteOrphans(r.Context(), orphans)
+	s.dropUploads(r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -507,6 +508,7 @@ func (s *Server) deleteRelease(w http.ResponseWriter, r *http.Request, pr *auth.
 		return
 	}
 	s.deleteOrphans(r.Context(), orphans)
+	s.dropUploads(r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -610,9 +612,8 @@ func (s *Server) prepareUpload(w http.ResponseWriter, r *http.Request, m *upload
 		writeError(w, http.StatusBadRequest, "unknown_platform", "platform "+m.platform+" does not exist on "+p.Slug)
 		return nil, false
 	}
-	if m.size > int64(s.cfg.Limits.MaxUpload) {
-		s.metrics.Upload("too_large", 0)
-		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the upload limit is "+strconv.FormatInt(int64(s.cfg.Limits.MaxUpload), 10)+" bytes")
+	if m.size > s.singleMax() {
+		s.tooLarge(w)
 		return nil, false
 	}
 	return p, true
@@ -621,12 +622,11 @@ func (s *Server) prepareUpload(w http.ResponseWriter, r *http.Request, m *upload
 // store streams body into storage and records the artifact.
 func (s *Server) storeUpload(w http.ResponseWriter, r *http.Request, pr *auth.Principal, p *db.Product, m uploadMeta, body io.Reader) {
 	ctx := r.Context()
-	up, err := storage.Upload(ctx, s.store, body, m.size, m.sha, int64(s.cfg.Limits.MaxUpload), m.contentType)
+	up, err := storage.Upload(ctx, s.store, body, m.size, m.sha, s.singleMax(), m.contentType)
 	var mbe *http.MaxBytesError
 	switch {
 	case errors.Is(err, storage.ErrTooLarge) || errors.As(err, &mbe):
-		s.metrics.Upload("too_large", 0)
-		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the upload limit is "+strconv.FormatInt(int64(s.cfg.Limits.MaxUpload), 10)+" bytes")
+		s.tooLarge(w)
 		return
 	case errors.Is(err, storage.ErrMismatch):
 		s.metrics.Upload("mismatch", 0)
@@ -638,8 +638,15 @@ func (s *Server) storeUpload(w http.ResponseWriter, r *http.Request, pr *auth.Pr
 		writeError(w, http.StatusBadGateway, "storage", "storing the upload failed")
 		return
 	}
-	art := &db.Artifact{Name: r.PathValue("name"), Platform: m.platform, Role: m.role, Size: up.Size, SHA256: up.SHA256, ContentType: m.contentType, Key: up.Key}
-	replaced, orphans, err := s.db.PutArtifact(ctx, actorOf(r, pr), p, r.PathValue("v"), art)
+	s.recordArtifact(w, r, pr, p, r.PathValue("v"), r.PathValue("name"), m, up)
+}
+
+// recordArtifact records a stored, verified upload as an artifact of a draft and answers
+// for it (201, or 200 when it replaced one of the same name).
+func (s *Server) recordArtifact(w http.ResponseWriter, r *http.Request, pr *auth.Principal, p *db.Product, version, name string, m uploadMeta, up storage.Uploaded) {
+	ctx := r.Context()
+	art := &db.Artifact{Name: name, Platform: m.platform, Role: m.role, Size: up.Size, SHA256: up.SHA256, ContentType: m.contentType, Key: up.Key}
+	replaced, orphans, err := s.db.PutArtifact(ctx, actorOf(r, pr), p, version, art)
 	if err != nil {
 		if !up.Existed {
 			s.deleteOrphans(ctx, []string{up.Key})
@@ -654,7 +661,7 @@ func (s *Server) storeUpload(w http.ResponseWriter, r *http.Request, pr *auth.Pr
 	if replaced {
 		status = http.StatusOK
 	}
-	writeJSON(w, status, artifactViews(s.baseURL(r), p.Slug, r.PathValue("v"), []*db.Artifact{art}, s)[0])
+	writeJSON(w, status, artifactViews(s.baseURL(r), p.Slug, version, []*db.Artifact{art}, s)[0])
 }
 
 func (s *Server) putArtifact(w http.ResponseWriter, r *http.Request, pr *auth.Principal) {
@@ -666,7 +673,8 @@ func (s *Server) putArtifact(w http.ResponseWriter, r *http.Request, pr *auth.Pr
 	if !ok {
 		return
 	}
-	s.storeUpload(w, r, pr, p, m, http.MaxBytesReader(w, r.Body, int64(s.cfg.Limits.MaxUpload)))
+	s.uploadDeadline(w)
+	s.storeUpload(w, r, pr, p, m, http.MaxBytesReader(w, r.Body, s.singleMax()))
 }
 
 // putArtifactForm takes the upload as multipart/form-data: optional text fields platform,
@@ -677,7 +685,8 @@ func (s *Server) putArtifactForm(w http.ResponseWriter, r *http.Request, pr *aut
 		writeError(w, http.StatusBadRequest, "bad_request", "expected multipart/form-data")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, int64(s.cfg.Limits.MaxUpload)+1<<20)
+	s.uploadDeadline(w)
+	r.Body = http.MaxBytesReader(w, r.Body, s.singleMax()+1<<20)
 	m := uploadMeta{platform: r.Header.Get("X-Hangar-Platform"), role: r.Header.Get("X-Hangar-Role"), sha: r.Header.Get("X-Hangar-SHA256"), size: -1}
 	for {
 		part, err := mr.NextPart()

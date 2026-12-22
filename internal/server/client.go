@@ -594,7 +594,7 @@ func (s *Server) serveArtifact(w http.ResponseWriter, r *http.Request, art *db.A
 	}
 	defer body.Close()
 	w.WriteHeader(status)
-	n, _ := io.CopyN(w, body, length)
+	n, _ := io.CopyN(deadlineWriter{w, http.NewResponseController(w)}, body, length)
 	s.metrics.Served(n)
 }
 
