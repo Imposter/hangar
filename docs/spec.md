@@ -115,7 +115,9 @@ is stored once. An object is deleted only when no artifact row references it.
 
 Uploads are streamed through the server: it hashes while writing, then checks size and
 SHA-256 against what the client declared (if it declared them). A mismatch deletes the
-object and returns 422. Max upload size is configurable (default 64 MiB).
+object and returns 422. The largest artifact is `limits.max_upload` (default 2 GiB). One
+request carries at most `limits.single_put_max` (default 95 MiB, under the 100 MB request
+limit of Cloudflare's Free and Pro plans). Anything larger goes up in parts (§8.1).
 
 ## 5. Authentication and authorization (publishers)
 
@@ -278,6 +280,60 @@ mismatch.
 | `PUT /products/{p}/channels/{c}/release` | publisher | `{version}`. Make it current. Version must be published, not yanked. Moving to an older version requires `{"allow_downgrade": true}` |
 | `GET /products/{p}/channels/{c}/history` | viewer | Publications, newest first |
 | `GET /audit?limit=&cursor=` | admin | Audit log |
+
+### 8.1 Chunked uploads
+
+A file larger than one request may carry (`single_put_max`), or one sent over a slow or
+unreliable link, goes up in parts. A single PUT (or form upload) larger than
+`min(max_upload, single_put_max)` is refused with 413 `use_chunked_upload`. The limits are
+in `GET /api/v1/info`: `max_upload`, `single_put_max`, `part_size_min` and
+`part_size_max`.
+
+The routes need the publisher role, and the CSRF header with a session, like the other
+uploads. They work only while the release is a draft. Base:
+`/api/v1/products/{p}/releases/{v}/uploads`.
+
+| Method and path | Does |
+|---|---|
+| `POST .../uploads` | Body `{name, platform, role, size, sha256?, content_type?}`. The rules are those of the single PUT: the name, platform, role and draft checks, and 409 `platform_taken`. `size` (≥ 1 byte) is at most `max_upload` (413 `too_large`). 507 `insufficient_storage` if the staging disk lacks `size` plus a margin. Returns 201 with the upload: `{id, name, platform, role, size, sha256, content_type, part_size, part_size_min, part_size_max, received_bytes: 0, next_part: 1, expires_at}` (`part_size` is `part_size_max`, the suggested ceiling) |
+| `PUT .../uploads/{id}/parts/{n}` | Raw body with `Content-Length`; optional `X-Hangar-Part-SHA256` (hex) for the part. See the rules below. Returns `{received_bytes, next_part, complete}`, where `complete` means every byte is in |
+| `GET .../uploads/{id}` | The upload as above, with `received_bytes` and `next_part`, to resume after a dropped connection or a server restart |
+| `POST .../uploads/{id}/complete` | Checks that `received_bytes == size`, else 409 `incomplete`. Then it checks the SHA-256 computed across the parts against `sha256` if one was declared. On a mismatch it discards the upload and returns 422 `checksum_mismatch`. Otherwise it creates the artifact, audited, and answers exactly as the single PUT does (201, or 200 when it replaced one of the same name) |
+| `DELETE .../uploads/{id}` | Abandons it and removes the staged data. 204 |
+
+**Parts.**
+- Parts are numbered from 1 and sent **in order**, one at a time.
+- `n` must be `next_part`. If `n` is lower, the part is already in (its response was
+  lost) and the answer is 409 `part_received` with `{received_bytes, next_part}`, so carry
+  on from `next_part`. If `n` is higher, the answer is 409 `part_out_of_order` with the
+  same fields.
+- A second request for a part that is still arriving gets 409 `part_in_progress`.
+- A part may be any size from `part_size_min` to `part_size_max`, and the size may change
+  from one part to the next. Only the last part (the one that brings `received_bytes` to
+  `size`) may be smaller than `part_size_min`. A part that is too big, too small or past
+  `size` gets 400 `bad_part_size`.
+- `part_size_min` is 5 MiB with S3 storage (S3's multipart minimum) and 1 MiB otherwise.
+  `part_size_max` is `limits.part_size_max` (default 32 MiB, at most 95 MiB).
+- A part whose body is cut short, or whose `X-Hangar-Part-SHA256` doesn't match (422
+  `part_checksum_mismatch`), is not counted. Send it again with the same `n`.
+- At most 10,000 parts.
+
+**Choosing a part size.** Each part is one HTTP request, and reverse proxies limit how long
+reading a request body may take: Traefik's default `readTimeout` is 60 s, and Cloudflare
+cuts a request at about 100 s. Clients should aim for parts that take about 20 to 30 s
+on their uplink, whatever its speed. `hangar publish` starts at 8 MiB and sizes each next
+part from the measured throughput, for about 20 s a part, within the bounds.
+
+**Server side.**
+- The SHA-256 is computed incrementally. The hash state is saved after every part, so a
+  resume works after a restart.
+- With S3 storage, the parts go straight into an S3 multipart upload. Otherwise they are
+  appended to a file in `storage.staging_dir` (default `<data dir>/staging`, never a
+  tmpfs).
+- No part is held in memory.
+- An upload expires `limits.upload_ttl` (default 24 h) after its last part. Expired uploads
+  are swept, with their staged data or S3 multipart upload. Deleting the release or the
+  product removes its uploads.
 
 **CI example.** These are the steps to document in the README:
 1. Fetch a token with the client-credentials grant from Gatehouse.
