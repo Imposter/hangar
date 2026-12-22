@@ -39,7 +39,19 @@ for (const scheme of ['light', 'dark']) {
     await page.goto(base + p.path)
     await page.waitForSelector(p.wait, { timeout: 15000 })
     await page.waitForTimeout(400)
-    await page.screenshot({ path: `${out}${p.name}-${scheme}.png`, fullPage: !p.phone && p.name !== 'signin' })
+    // Only the page pane scrolls (the sidebar fills the viewport), so a full-page shot of
+    // a long page means growing the viewport to the pane's content first.
+    if (!p.phone && p.name !== 'signin') {
+      const extra = await page.evaluate(() => {
+        const pane = document.getElementById('hg-pane')
+        return pane ? pane.scrollHeight - pane.clientHeight : 0
+      })
+      if (extra > 0) {
+        await page.setViewportSize({ width: 1280, height: 860 + extra })
+        await page.waitForTimeout(200)
+      }
+    }
+    await page.screenshot({ path: `${out}${p.name}-${scheme}.png` })
     console.log(`${p.name}-${scheme}.png`)
     await ctx.close()
   }

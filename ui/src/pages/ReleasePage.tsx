@@ -115,7 +115,7 @@ export function ReleasePage() {
           </Panel>
         </div>
 
-        <aside className="flex flex-col gap-6 lg:sticky lg:top-20">
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
           <Panel title="Details" label="Details">
             <Facts
               items={[
