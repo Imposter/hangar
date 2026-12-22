@@ -1,0 +1,28 @@
+# Hangar in the local demo stack (compose.yaml). Every secret here is public: demo only.
+# See hangar.example.yaml for every setting and docs/deploy.md for a real deployment.
+listen: ":8080"
+public_url: "http://localhost:8080"
+
+database:
+  driver: sqlite
+  dsn: "/data/hangar.db"
+
+storage:
+  driver: s3
+  s3:
+    endpoint: "http://silo:9000"
+    region: "us-east-1"
+    bucket: "hangar"
+    access_key_id: "hangar-demo-key"            # created by examples/silo/init.sh
+    secret_access_key: "hangar-demo-secret-key"
+    use_path_style: true
+
+auth:
+  issuer: "http://localhost:8081"               # Gatehouse: examples/gatehouse/gatehouse.yaml
+  provider_name: "Gatehouse"
+  client_id: "hangar"
+  client_secret: "hangar-demo-client-secret"
+  audience: "http://localhost:8080"
+  scopes: [openid, profile, email, roles]       # roles puts the roles claim in the ID token
+  roles_claim: "roles"
+  service_clients: {hangar-ci: publisher}       # CI's client-credentials tokens carry no roles

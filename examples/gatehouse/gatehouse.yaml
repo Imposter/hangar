@@ -1,0 +1,52 @@
+# Gatehouse as Hangar's OpenID Connect provider, for the local demo in compose.yaml.
+# Every secret here is public and for the demo only. Make your own with `gatehouse secret`
+# and serve both apps over https before using this for anything real. See docs/gatehouse.md.
+
+# http is allowed for localhost only. Hangar shares Gatehouse's network namespace in
+# compose.yaml, so this URL works from the browser and from the Hangar container.
+issuer: http://localhost:8081
+listen: ":8081"
+
+local:
+  enabled: true
+  signup: invite          # the demo user is invited by examples/gatehouse/seed.sh
+
+# The token of the admin API, which seed.sh uses. It is `hangar-demo-admin-token`.
+admin:
+  token_hash: sha256:6c353762063f583fe88539f81765abd25f3de00427eaf48e7f5759caf884e5d2
+
+# Hangar's publisher roles. Realm roles go into the `roles` claim of both the ID token
+# (browser sign-in) and the access token.
+roles:
+  "hangar:admin":
+    emails: [demo@example.com]
+    includes: ["hangar:publisher"]
+  "hangar:publisher":
+    includes: ["hangar:viewer"]
+  "hangar:viewer": {}
+
+resources:
+  - url: http://localhost:8080            # Hangar's `auth.audience`
+    name: Hangar
+    scopes: [hangar.read, hangar.publish]
+    access: {any_user: true}
+
+clients:
+  # The web UI: a confidential client (secret `hangar-demo-client-secret`).
+  - client_id: hangar
+    name: Hangar
+    secret_hash: sha256:3bf7727957bb2972b01a7cc7eeabb43c0b5281422b0fea90c8a8f90fc8e8e688
+    redirect_uris: [http://localhost:8080/auth/callback]
+    post_logout_redirect_uris: [http://localhost:8080/]
+    resources: [http://localhost:8080]
+    access: {any_user: true}
+    first_party: true
+
+  # CI: client credentials (secret `hangar-demo-ci-secret`). Its tokens carry no roles;
+  # Hangar makes it a publisher through auth.service_clients. Scopes alone grant nothing.
+  - client_id: hangar-ci
+    name: Hangar CI
+    grant_types: [client_credentials]
+    secret_hash: sha256:11c318b5c7122bd7be070e1df846a6e389a0cd35ee9eb1e84d69a0de08a1d70f
+    scopes: [hangar.read, hangar.publish]
+    resources: [http://localhost:8080]

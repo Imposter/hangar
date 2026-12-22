@@ -1,0 +1,125 @@
+# Hangar configuration. Every key is optional unless marked; the values shown are the
+# defaults. Any key can be set from the environment as HANGAR_<PATH>, upper case, with
+# underscores between levels: auth.client_secret is HANGAR_AUTH_CLIENT_SECRET, and lists are
+# comma-separated (HANGAR_AUTH_SCOPES=openid,profile). Keys ending in _file read a secret
+# from a file (relative paths are relative to this file); set the key or its _file, not both.
+
+# Where the server listens. metrics_listen moves /metrics to a separate address (empty:
+# /metrics is served on listen).
+listen: ":8080"
+metrics_listen: ""
+
+# The URL clients and browsers use to reach Hangar. Every absolute URL (manifest and download
+# URLs, the OIDC redirect, the default token audience) is built from it, never from the
+# request's Host. Required unless listen is a loopback address, where it defaults to
+# http://<listen>.
+public_url: "https://updates.example.com"
+
+# Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto are believed (IPs or CIDRs).
+# Without one, the client address is the TCP peer.
+trusted_proxies: []
+
+log:
+  level: info        # debug, info, warn, error
+  format: json       # json or text
+
+database:
+  driver: sqlite     # sqlite (pure Go, no cgo) or postgres
+  dsn: "data/hangar.db"
+  # dsn: "postgres://hangar:secret@db:5432/hangar?sslmode=disable"
+  # dsn_file: /run/secrets/hangar_dsn
+
+storage:
+  driver: fs         # fs or s3
+  fs:
+    dir: "data/objects"
+  s3:
+    endpoint: ""                 # empty for AWS; e.g. http://silo:9000 for Silo or MinIO
+    region: "us-east-1"
+    bucket: ""                   # required with driver: s3
+    prefix: ""                   # e.g. "hangar/" to share a bucket
+    access_key_id: ""            # empty: the AWS default credential chain
+    secret_access_key: ""
+    # secret_access_key_file: /run/secrets/s3_secret
+    use_path_style: false        # true for Silo, MinIO and most self-hosted stores
+    insecure_skip_verify: false
+    part_size: 8MiB              # multipart upload part size
+
+auth:
+  # The OpenID Connect provider. Without an issuer the publisher API refuses every request
+  # and only the client API (/v1) works.
+  issuer: ""                     # e.g. https://auth.example.com
+  provider_name: ""              # shown on the sign-in button; default: the issuer's host
+  client_id: ""
+  client_secret: ""
+  # client_secret_file: /run/secrets/oidc_secret
+  redirect_url: ""               # default: <public_url>/auth/callback
+  scopes: [openid, profile, email]
+  # Bearer tokens (CI) must be JWTs for this audience (or opaque tokens, with introspection).
+  audience: ""                   # default: public_url
+  token_types: [at+jwt]          # accepted "typ" headers; add JWT for providers that use it
+  algorithms: [RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA]
+  # Where the roles are in the ID token, userinfo or access token. Dots separate levels;
+  # brackets quote a key that has dots in it:
+  #   roles                                        {"roles": [...]}
+  #   realm_access.roles                           Keycloak realm roles
+  #   resource_access["https://updates.example.com"].roles
+  # The value may be an array of strings or a space- or comma-separated string.
+  roles_claim: "roles"
+  roles:
+    viewer: "hangar:viewer"       # read everything
+    publisher: "hangar:publisher" # releases, channels, installs
+    admin: "hangar:admin"         # products, platforms, install keys, the audit log
+  allow_any_user: false          # true: a signed-in user with no Hangar role is a viewer
+  # Clients that act as themselves (client credentials: no user, so no roles claim), by
+  # client ID, with the level they get. Scopes never grant a level on their own:
+  # hangar.read caps a level at viewer, hangar.publish leaves it.
+  service_clients: {}
+  # service_clients: {hangar-ci: publisher}
+  session_ttl: 12h
+  jwks_refresh_interval: 30s     # the least time between JWKS refetches for an unknown kid
+  introspection:                 # RFC 7662, for opaque access tokens
+    enabled: false
+    endpoint: ""                 # default: from discovery
+    client_id: ""                # default: auth.client_id
+    client_secret: ""
+  # Development only: sign everyone in as this user, no provider needed. Refused unless
+  # listen is a loopback address (127.0.0.1:8080, localhost:8080, [::1]:8080).
+  # dev_user:
+  #   sub: dev
+  #   name: Developer
+  #   email: dev@example.com
+  #   roles: [admin]             # viewer, publisher or admin
+
+manifest:
+  cache_max_age: 60              # seconds, Cache-Control on channel manifests
+  redirect_downloads: false      # s3 only: manifest URLs are presigned S3 URLs
+  presign_ttl: 15m
+
+signing:
+  # An Ed25519 key (hangar keygen --out signing.pem). Without one, manifests are unsigned.
+  key_file: ""
+  kid: ""                        # default: derived from the public key
+  # Old public keys still published at /v1/keys while clients move to the new one.
+  retired_keys: []
+  # - kid: "2025"
+  #   x: "base64url public key"
+
+limits:
+  max_upload: 64MiB              # per artifact; at most 5GiB with s3
+  client_rps_per_ip: 5           # client API requests per second per IP (0: no limit)
+  client_burst: 20
+  install_rps: 0.2               # install manifest/report requests per second per install
+  install_burst: 10
+  auth_failures_per_minute: 10   # per IP, before 429
+
+installs:
+  store_full_ip: false           # false: keep only the /24 (IPv4) or /48 (IPv6)
+
+rollouts:
+  # During a staged rollout, clients without an install ID get the previous release until
+  # the rollout reaches 100 %. true: they get the new release straight away.
+  anonymous_follow_new: false
+
+web:
+  dir: ""                        # serve the UI from this directory instead of the built-in one

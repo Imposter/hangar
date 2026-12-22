@@ -1,0 +1,89 @@
+# Publish a release to Hangar from GitHub Actions. Copy to .github/workflows/ in your
+# project and replace the build step: each platform builds its own file, then one job
+# publishes them all as one release on the beta channel.
+#
+# Repository settings (Settings → Secrets and variables → Actions):
+#   variables  HANGAR_URL        https://updates.example.com
+#              HANGAR_TOKEN_URL  https://auth.example.com/token
+#              HANGAR_PRODUCT    acme-desktop   (create it, and its platforms, in Hangar first)
+#   secrets    HANGAR_CLIENT_ID, HANGAR_CLIENT_SECRET   a client-credentials client with the
+#              hangar.publish scope (docs/gatehouse.md)
+#
+# `hangar publish` gets the access token, creates the release, uploads, publishes and puts it
+# on the channel. It is safe to run again: steps already done are skipped.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # platform: the slug in Hangar. goos/goarch only drive this example's build.
+          - {platform: linux-amd64, goos: linux, goarch: amd64, suffix: ""}
+          - {platform: windows-x64, goos: windows, goarch: amd64, suffix: ".exe"}
+          - {platform: macos-arm64, goos: darwin, goarch: arm64, suffix: ""}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Replace with your own build (a firmware image, an installer, an APK, ...). It must
+      # leave one file in dist/. File names must differ between platforms.
+      - name: Build
+        run: |
+          mkdir dist
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+            go build -o "dist/app-${GITHUB_REF_NAME#v}-${{ matrix.platform }}${{ matrix.suffix }}" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # for the release notes
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts   # artifacts/<platform>/<file>
+
+      - name: Release notes
+        run: |
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          git log --pretty='- %s' ${previous:+"$previous.."}"$GITHUB_REF_NAME" > notes.md
+
+      - name: Publish to Hangar
+        env:
+          HANGAR_IMAGE: ghcr.io/imposter/hangar:latest   # pin a version
+          HANGAR_SERVER: ${{ vars.HANGAR_URL }}
+          HANGAR_PRODUCT: ${{ vars.HANGAR_PRODUCT }}
+          HANGAR_TOKEN_URL: ${{ vars.HANGAR_TOKEN_URL }}
+          HANGAR_CLIENT_ID: ${{ secrets.HANGAR_CLIENT_ID }}
+          HANGAR_CLIENT_SECRET: ${{ secrets.HANGAR_CLIENT_SECRET }}
+        run: |
+          # One --artifact FILE#PLATFORM for each platform that was built.
+          args=()
+          for dir in artifacts/*/; do
+            platform=$(basename "$dir")
+            for file in "$dir"*; do
+              args+=(--artifact "$file#$platform")
+            done
+          done
+          # --resource is the token's audience; it defaults to --server.
+          docker run --rm -v "$PWD:/work:ro" -w /work \
+            -e HANGAR_SERVER -e HANGAR_PRODUCT -e HANGAR_TOKEN_URL \
+            -e HANGAR_CLIENT_ID -e HANGAR_CLIENT_SECRET \
+            "$HANGAR_IMAGE" publish \
+            --version "${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            --channel beta \
+            "${args[@]}"

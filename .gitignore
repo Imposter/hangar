@@ -1,0 +1,9 @@
+node_modules/
+ui/dist/
+/hangar
+/hangar.exe
+/data/
+*.db
+*.db-*
+.env
+coverage/

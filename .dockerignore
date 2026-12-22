@@ -1,0 +1,10 @@
+.git
+.github
+data
+secrets
+ui/node_modules
+ui/dist
+hangar.yaml
+.env
+*.db
+*.db-*

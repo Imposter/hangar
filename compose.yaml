@@ -1,0 +1,86 @@
+# A complete local Hangar:  docker compose up --build
+#
+#   Hangar     http://localhost:8080   sign in as demo@example.com / correct-horse-hangar-demo
+#   Gatehouse  http://localhost:8081   the OpenID Connect provider
+#   Silo       http://localhost:9001   the S3 console (hangar-demo-root / hangar-demo-root-password)
+#
+# Every password and secret here is public: this stack is for trying Hangar on your own
+# machine, so each port is bound to 127.0.0.1. See docs/deploy.md for a real deployment.
+name: hangar
+
+services:
+  hangar:
+    build: .
+    image: hangar:local
+    restart: unless-stopped
+    # Shares Gatehouse's network, so http://localhost:8081 (the issuer, which must be
+    # localhost to be plain http) is the same server for the browser and for Hangar.
+    # Its port is published on the gatehouse service.
+    network_mode: "service:gatehouse"
+    depends_on:
+      gatehouse:
+        condition: service_healthy
+      silo-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./examples/hangar.compose.yaml:/etc/hangar/hangar.yaml:ro
+      - hangar-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  gatehouse:
+    image: ghcr.io/imposter/gatehouse:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"   # Hangar (see network_mode above)
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - ./examples/gatehouse/gatehouse.yaml:/etc/gatehouse/gatehouse.yaml:ro
+      - gatehouse-data:/data
+    healthcheck:
+      test: ["CMD", "/gatehouse", "health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Creates the demo user once, then exits.
+  gatehouse-seed:
+    image: mirror.gcr.io/curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+    network_mode: "service:gatehouse"
+    depends_on:
+      gatehouse:
+        condition: service_healthy
+    volumes:
+      - ./examples/gatehouse/seed.sh:/seed.sh:ro
+    entrypoint: ["sh", "/seed.sh"]
+    restart: on-failure
+
+  # S3-compatible storage: Silo, the maintained fork of MinIO's server
+  # (https://github.com/pgsty/silo). It keeps MinIO's MINIO_* variables.
+  silo:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: hangar-demo-root
+      MINIO_ROOT_PASSWORD: hangar-demo-root-password
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - silo-data:/data
+
+  # Creates the bucket and Hangar's own access key, then exits.
+  silo-init:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    depends_on: [silo]
+    entrypoint: ["/bin/sh", "/init.sh"]
+    volumes:
+      - ./examples/silo/init.sh:/init.sh:ro
+
+volumes:
+  hangar-data:
+  gatehouse-data:
+  silo-data:
