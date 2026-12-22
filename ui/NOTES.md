@@ -43,10 +43,9 @@ so these are requests to pin down, not blockers.
   platform (409 on the server); it can't know about a concurrent upload from elsewhere,
   so the server's 409 message is shown if that happens.
 - **SHA-256**: Web Crypto has no streaming digest (`crypto.subtle.digest` takes the whole
-  buffer), so the worker uses hash-wasm's incremental SHA-256 (pinned). The server's CSP
-  (`script-src 'self'`) blocks WebAssembly, so the worker falls back to a plain TypeScript
-  SHA-256 (`src/hash/sha256js.ts`), which is slower but fine. Adding `'wasm-unsafe-eval'`
-  to `script-src` in internal/server/web.go would let the fast path run.
+  buffer), so the worker uses hash-wasm's incremental SHA-256 (pinned). The server's CSP now allows
+  `'wasm-unsafe-eval'`; where a CSP blocks WebAssembly, the worker falls back to a plain
+  TypeScript SHA-256 (`src/hash/sha256js.ts`), which is slower but fine.
 - **SPA routes**: dotted deep links (`/p/acme/releases/1.0.0`) used to 404; fixed in the
   backend (fe6c57c), and the end-to-end check now loads one directly.
 - **Channel model (§13.3)**: the UI reads a channel as base plus rolling release:
@@ -56,3 +55,20 @@ so these are requests to pin down, not blockers.
   `base_of: [...]` field on the release would make that explicit.
 - **Search on the installs page** sends `q=` on each keystroke; fine for the expected
   fleet sizes, worth a debounce if lists get large.
+
+## Styling and the CSP
+
+- **No inline styles in the build**: Tailwind compiles to one stylesheet, `index.html` has
+  no inline script or style, and Vite's module-preload polyfill is off. React `style`
+  props (progress bar widths) are set through the CSSOM, which CSP doesn't restrict.
+- **Radix's `<style>` tags**: the scroll lock under dialogs and sheets injects a `<style>`
+  element. The UI reads `<meta name="hangar-style-nonce" content="…">` and hands it to
+  `get-nonce`, which Radix uses, as Gatehouse does with `gh-style-nonce`. The server sends
+  `style-src 'self' 'unsafe-inline'` today; to drop `'unsafe-inline'` it would generate a
+  nonce per response of `index.html`, inject that meta tag, and send
+  `style-src 'self' 'nonce-<n>'` (internal/server/web.go). Nothing in the UI needs changing.
+- **Toasts are our own, not Sonner**: Sonner injects its stylesheet as a `<style>` tag at
+  runtime, which a nonce-based `style-src` would block. `src/components/Toasts.tsx` follows
+  Gatehouse's: an `aria-live` region, at most three, six seconds each, paused on hover.
+- **Selects are native** (shadcn's `native-select`): keyboard, screen-reader and mobile
+  pickers behave as the platform does, and tests drive them with `selectOptions`.

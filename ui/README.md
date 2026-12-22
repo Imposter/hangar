@@ -1,8 +1,12 @@
 # Hangar web UI
 
-React 18 + TypeScript + Vite, TanStack Query for data, React Router, plain CSS with design
-tokens (`src/styles/tokens.css`), light and dark from `prefers-color-scheme`. Built into
-`ui/dist`, which the Go server embeds and serves from the same origin.
+React 19 + TypeScript + Vite, TanStack Query for data, React Router. Components are
+shadcn/ui (Radix primitives, Tailwind CSS v4, lucide icons), styled like Gatehouse's
+console with Hangar's own colours: the `--hg-*` tokens in `src/styles/index.css`, light and
+dark from `prefers-color-scheme`. `src/components/ui/` holds the shadcn components;
+`src/components/kit.tsx` the app's building blocks (PageHeader, Panel, Button, Badge, Field,
+Notice, EmptyState). Built into `ui/dist`, which the Go server embeds and serves from the
+same origin.
 
 ```sh
 npm ci
