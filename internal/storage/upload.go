@@ -89,24 +89,33 @@ func Upload(ctx context.Context, st Store, r io.Reader, declaredSize int64, decl
 		return fail(fmt.Errorf("%w: SHA-256 is %s, declared %s", ErrMismatch, sum, declaredSHA))
 	}
 	out := Uploaded{Key: ArtifactKey(sum), SHA256: sum, Size: h.n}
-	if _, err := st.Stat(ctx, out.Key); err == nil {
-		out.Existed = true
-		st.Delete(context.WithoutCancel(ctx), tmp)
-		return out, nil
-	} else if !errors.Is(err, ErrNotFound) {
+	existed, err := Finalize(ctx, st, tmp, sum)
+	if err != nil {
 		return fail(err)
+	}
+	out.Existed = existed
+	return out, nil
+}
+
+// Finalize moves a verified object from its temporary key to its content-addressed one,
+// artifacts/<sha>. When that object exists already, the temporary one is deleted and
+// existed is true. The temporary object is left for the caller to delete on an error.
+func Finalize(ctx context.Context, st Store, tmp, sha string) (existed bool, err error) {
+	key := ArtifactKey(sha)
+	if _, err := st.Stat(ctx, key); err == nil {
+		st.Delete(context.WithoutCancel(ctx), tmp)
+		return true, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return false, err
 	}
 	if m, ok := st.(Mover); ok {
-		if err := m.Move(ctx, tmp, out.Key); err != nil {
-			return fail(err)
-		}
-		return out, nil
+		return false, m.Move(ctx, tmp, key)
 	}
-	if err := st.Copy(ctx, tmp, out.Key); err != nil {
-		return fail(err)
+	if err := st.Copy(ctx, tmp, key); err != nil {
+		return false, err
 	}
 	st.Delete(context.WithoutCancel(ctx), tmp)
-	return out, nil
+	return false, nil
 }
 
 var errTooLarge = errors.New("too large")

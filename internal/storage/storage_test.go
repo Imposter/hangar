@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,97 @@ func TestS3(t *testing.T) {
 		t.Errorf("presigned GET: %d, %d bytes", resp.StatusCode, len(body))
 	}
 	st.Delete(ctx, up.Key)
+
+	// Chunked uploads: parts of different sizes, a part sent twice, then complete.
+	data := randBytes(13<<20 + 77)
+	key := "uploads/" + hex.EncodeToString(randBytes(8))
+	id, err := st.CreateMultipart(ctx, key, "application/x-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parts []Part
+	bounds := []int{0, 6 << 20, 6<<20 + MinPart, len(data)} // 6 MiB, 5 MiB, the rest
+	for i := 1; i < len(bounds); i++ {
+		chunk := data[bounds[i-1]:bounds[i]]
+		if i == 2 { // a retry of the same part number replaces it
+			if _, err := st.UploadPart(ctx, key, id, i, bytes.NewReader(randBytes(len(chunk))), int64(len(chunk))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		etag, err := st.UploadPart(ctx, key, id, i, io.MultiReader(bytes.NewReader(chunk)), int64(len(chunk)))
+		if err != nil {
+			t.Fatalf("part %d: %v", i, err)
+		}
+		parts = append(parts, Part{N: i, ETag: etag})
+	}
+	if err := st.CompleteMultipart(ctx, key, id, parts); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	if _, err := Finalize(ctx, st, key, hex.EncodeToString(sum[:])); err != nil {
+		t.Fatal(err)
+	}
+	r, info, err = st.Open(ctx, ArtifactKey(hex.EncodeToString(sum[:])), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.New()
+	io.Copy(h, r)
+	r.Close()
+	if info.Size != int64(len(data)) || !bytes.Equal(h.Sum(nil), sum[:]) || info.ContentType != "application/x-test" {
+		t.Errorf("multipart object: %d bytes, %q", info.Size, info.ContentType)
+	}
+	if _, err := st.Stat(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Errorf("temporary object kept: %v", err)
+	}
+	st.Delete(ctx, ArtifactKey(hex.EncodeToString(sum[:])))
+	// Abort drops an unfinished one, and is idempotent.
+	id, err = st.CreateMultipart(ctx, key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.UploadPart(ctx, key, id, 1, bytes.NewReader(data[:MinPart]), MinPart)
+	if err := st.AbortMultipart(ctx, key, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AbortMultipart(ctx, key, id); err != nil {
+		t.Errorf("second abort: %v", err)
+	}
+}
+
+func TestStaging(t *testing.T) {
+	s := Staging{Dir: filepath.Join(t.TempDir(), "staging")}
+	id := strings.Repeat("a", 32)
+	if err := s.Write(id, 0, strings.NewReader("hello "), 6); err != nil {
+		t.Fatal(err)
+	}
+	// A part cut short is an error, and the next write at the same offset drops it.
+	if err := s.Write(id, 6, strings.NewReader("wor"), 5); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("short part: %v", err)
+	}
+	if err := s.Write(id, 6, strings.NewReader("world"), 5); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := s.Path(id)
+	if b, _ := os.ReadFile(p); string(b) != "hello world" {
+		t.Errorf("staged %q", b)
+	}
+	if free, err := s.Free(); err != nil || free <= 0 {
+		t.Errorf("free %d %v", free, err)
+	}
+	if _, err := s.Path("../etc"); err == nil {
+		t.Error("a bad id was accepted")
+	}
+	fs, _ := NewFS(filepath.Join(t.TempDir(), "objects"))
+	if err := fs.Import(context.Background(), p, "uploads/x"); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := fs.Stat(context.Background(), "uploads/x"); err != nil || info.Size != 11 {
+		t.Errorf("imported %+v %v", info, err)
+	}
+	if err := s.Remove(id); err != nil {
+		t.Errorf("remove of a moved file: %v", err)
+	}
 }
 
 func envOr(k, d string) string {

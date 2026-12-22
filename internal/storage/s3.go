@@ -185,3 +185,54 @@ func (s *S3) Ping(ctx context.Context) error {
 	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(s.cfg.Bucket)})
 	return err
 }
+
+// CreateMultipart starts a multipart upload of key.
+func (s *S3) CreateMultipart(ctx context.Context, key, contentType string) (string, error) {
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	out, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{Bucket: aws.String(s.cfg.Bucket), Key: aws.String(s.key(key)), ContentType: aws.String(contentType)})
+	if err != nil {
+		return "", err
+	}
+	return aws.ToString(out.UploadId), nil
+}
+
+// UploadPart streams one part. The body can't seek, so it is signed as UNSIGNED-PAYLOAD,
+// as Put does; the caller checks the SHA-256 of the whole object.
+func (s *S3) UploadPart(ctx context.Context, key, uploadID string, n int, r io.Reader, size int64) (string, error) {
+	out, err := s.client.UploadPart(ctx, &s3.UploadPartInput{
+		Bucket: aws.String(s.cfg.Bucket), Key: aws.String(s.key(key)), UploadId: aws.String(uploadID),
+		PartNumber: aws.Int32(int32(n)), ContentLength: aws.Int64(size), Body: io.LimitReader(r, size),
+	}, s3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
+	if err != nil {
+		return "", err
+	}
+	return aws.ToString(out.ETag), nil
+}
+
+// CompleteMultipart joins the parts into the object.
+func (s *S3) CompleteMultipart(ctx context.Context, key, uploadID string, parts []Part) error {
+	cp := make([]types.CompletedPart, len(parts))
+	for i, p := range parts {
+		cp[i] = types.CompletedPart{PartNumber: aws.Int32(int32(p.N)), ETag: aws.String(p.ETag)}
+	}
+	_, err := s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket: aws.String(s.cfg.Bucket), Key: aws.String(s.key(key)), UploadId: aws.String(uploadID),
+		MultipartUpload: &types.CompletedMultipartUpload{Parts: cp},
+	})
+	return err
+}
+
+// AbortMultipart drops a multipart upload and its parts.
+func (s *S3) AbortMultipart(ctx context.Context, key, uploadID string) error {
+	_, err := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{Bucket: aws.String(s.cfg.Bucket), Key: aws.String(s.key(key)), UploadId: aws.String(uploadID)})
+	if err != nil && isNotFound(err) {
+		return nil
+	}
+	var ae smithy.APIError
+	if errors.As(err, &ae) && ae.ErrorCode() == "NoSuchUpload" {
+		return nil
+	}
+	return err
+}

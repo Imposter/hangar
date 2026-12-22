@@ -202,3 +202,28 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	}
 	return c.r.Read(p)
 }
+
+// Import makes the file at path the object key: a rename when both are on one filesystem,
+// else a copy. The file is gone afterwards.
+func (s *FS) Import(ctx context.Context, path, key string) error {
+	dp, err := s.path(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dp), 0o750); err != nil {
+		return err
+	}
+	if err := os.Rename(path, dp); err == nil {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := s.Put(ctx, key, f, -1, ""); err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(path)
+}

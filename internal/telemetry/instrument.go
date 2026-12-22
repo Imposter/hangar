@@ -331,3 +331,61 @@ func (t *tracedStore) Ping(ctx context.Context) error {
 	end(span, err)
 	return err
 }
+
+// Unwrap is the store under the spans.
+func (t *tracedStore) Unwrap() storage.Store { return t.st }
+
+func (t *tracedStore) CreateMultipart(ctx context.Context, key, contentType string) (string, error) {
+	m, ok := t.st.(storage.Multipart)
+	if !ok {
+		return "", storage.ErrUnsupported
+	}
+	ctx, span := t.start(ctx, "multipart.create")
+	id, err := m.CreateMultipart(ctx, key, contentType)
+	end(span, err)
+	return id, err
+}
+
+func (t *tracedStore) UploadPart(ctx context.Context, key, uploadID string, n int, r io.Reader, size int64) (string, error) {
+	m, ok := t.st.(storage.Multipart)
+	if !ok {
+		return "", storage.ErrUnsupported
+	}
+	ctx, span := t.start(ctx, "multipart.part")
+	etag, err := m.UploadPart(ctx, key, uploadID, n, r, size)
+	end(span, err)
+	return etag, err
+}
+
+func (t *tracedStore) CompleteMultipart(ctx context.Context, key, uploadID string, parts []storage.Part) error {
+	m, ok := t.st.(storage.Multipart)
+	if !ok {
+		return storage.ErrUnsupported
+	}
+	ctx, span := t.start(ctx, "multipart.complete")
+	err := m.CompleteMultipart(ctx, key, uploadID, parts)
+	end(span, err)
+	return err
+}
+
+func (t *tracedStore) AbortMultipart(ctx context.Context, key, uploadID string) error {
+	m, ok := t.st.(storage.Multipart)
+	if !ok {
+		return storage.ErrUnsupported
+	}
+	ctx, span := t.start(ctx, "multipart.abort")
+	err := m.AbortMultipart(ctx, key, uploadID)
+	end(span, err)
+	return err
+}
+
+func (t *tracedStore) Import(ctx context.Context, path, key string) error {
+	m, ok := t.st.(storage.Importer)
+	if !ok {
+		return storage.ErrUnsupported
+	}
+	ctx, span := t.start(ctx, "import")
+	err := m.Import(ctx, path, key)
+	end(span, err)
+	return err
+}
